@@ -1,0 +1,33 @@
+# Rebuilt Sim
+
+**[Play Rebuilt Sim](https://svperlight-web.github.io/rebuilt-simulator/rebuilt-sim/)** · [Lightweight 2D mode](https://svperlight-web.github.io/rebuilt-simulator/rebuilt-sim/?lite)
+
+A single-player browser practice prototype. Serve this folder with a static HTTP server such as `python3 -m http.server 3000` and visit http://localhost:3000/. WebGL 2 enables the 3D view. Devices without it automatically use a lightweight overhead view. Add ?lite to the URL to force 2D, or use the Settings button. For a self-contained build, run `python3 pack.py`. The result is written to ../shared/downloads/Rebuilt-Sim.html.
+
+## First run
+
+Swipe the carousel, click a card, or press the left and right arrows to select a team. The badges come from the supplied Fuel Lab team sheet. The main 3D preview rotates automatically and pauses during manual inspection. Settings lets you disable rotation, which starts off when reduced motion is requested. The lightweight mode keeps a static main image.
+
+Inspect the intake, then start practice. Hold Shift to deploy the intake and move toward the balls. Hold Space to shoot toward the blue hub. Options lets you switch alliance, select a camera and choose free practice or a 2:40 timed drill. Each hub awards one point to its own side. The timer uses simulation time and freezes when paused. Changing the clock or alliance resets the run. The clock is for practice and does not implement match phases. REC captures silent field video without the overlay on supported browsers. Click it again to save. Team 5000 uses two side intakes. The slider icon opens graphics, speed and aim controls.
+
+| Action | Keyboard | Standard gamepad |
+|---|---|---|
+| Drive | WASD or arrows | Left stick |
+| Rotate | Q / E | Right stick |
+| Intake | Shift | Left trigger |
+| Shoot | Space | Right trigger |
+| Cycle cameras | C | Y |
+| Reset | R | On-screen button |
+| Pause | Escape | On-screen controls |
+
+Touch devices have a drive pad and separate action buttons. Chase uses robot-relative controls. Broadcast, overhead and driver views use screen-relative controls. Desktop starts in Broadcast and phones start in Chase when 3D is available. Desktop gamepad detection may require a button press with the page focused.
+
+## Scope
+
+New garage, arena geometry, controls and fixed-step driving, pickup and shooting code. The project uses the supplied robot GLBs, the previously reviewed assembly loader, the supplied fabric mesh and net calculations. Team 4915 has an estimated hopper extension. Team 1425 and 4915 linkage endpoints are approximate. Clean is the default match style. Options → Match style → Event restores the grandstands, full score overlay and extra camera feeds. The browser remembers the selected style where storage is available. Broadcast shows the blue alliance on the left. The two extra end views use staggered updates on larger non-touch displays with Balanced or High graphics. The scoreboard shows your team, empty stations, fuel progress toward the 360 practice target and optional interval timing. The intervals are visual guides only. FE-2026.glb contains the optimized fixed assembly. See LICENSE-field-source.txt for provenance. No remote resources are needed by the packaged build.
+
+The competition arena combines the FE-2026 CAD with custom carpet, nets, stands and lighting. The CAD supplies 360 neutral-zone balls, 24 per depot and 24 per outpost. The human player automatically aims at the alliance hub with variable accuracy after three seconds and then every 2.6–4.4 seconds. Options can disable automatic throws. Each throw draws one ball from the rack. Reset restores the supply. Solo practice adds eight preloads for the single active robot. The collision model approximates the CAD with simple shapes. The camera fades obstructing hardware. The fiducials are decorative and the nets are visual only. Robot movement uses a shared acceleration-limited holonomic model and a conservative collision footprint. It does not model individual module motors or wheel friction. The 12-ball limit, display stacks and shared assisted shot trajectory are practice conventions. The 120 Hz simulation applies gravity, damped rebounds, rolling resistance, ramp normals, bumper impacts and equal-mass ball contacts. A ball scores at the funnel throat. The same ball continues down an approximate internal ramp and through one of four CAD-aligned counter lanes. Lane guidance approximates the rollers and dividers. Balls inside the hub do not collide with each other. Contact coefficients are estimates. Spin, aerodynamic drag and detailed rim collisions are omitted. No official match rules, multiplayer, autonomous mode, climbing or hardware validation are included.
+
+## Tests
+
+Node 24 can run `node verify.mjs` for assembly tests and `node test-drive.mjs` for pickup, scoring and driving checks. The viewer uses Three.js, Meshoptimizer and a DejaVu Sans subset. See included license files. The supplied robot assets retain their original ownership.

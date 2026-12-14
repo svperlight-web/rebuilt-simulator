@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="data:,"><title>Rebuilt Sim · Driver practice</title>
+<link rel="stylesheet" href="style.css">
+<body>
+<canvas id="bay"></canvas><canvas id="stage"></canvas>
+<header>
+ <div class="logo"><svg viewBox="0 0 54 38" fill="currentColor"><path d="M0 37 12 11h13L13 37zm14-30 3-7h31l6 9-6 13-10 2 6 13H29l-7-17 3-6h13l2-5H13z"/></svg>REBUILT<em>SIM</em></div>
+ <div id="mode">ROBOT GARAGE</div>
+ <div class="tools"><button id="guide" aria-label="Controls" title="Controls"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M8 15h8"/></svg></button>
+ <button id="settings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg></button>
+ <button id="full" title="Fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></div>
+</header>
+<section id="garage">
+ <div class="info">
+  <div class="eyebrow">ROBOT <small id="count"></small></div>
+  <h1 id="name" aria-live="polite"></h1>
+  <div id="spec"></div>
+ </div>
+ <div id="inspect"><span>↔ &nbsp; Drag to rotate</span><button id="extend">Deploy intake</button></div>
+ <div class="lineup">
+  <div id="list" role="group" aria-roledescription="carousel" aria-label="Team selection"></div>
+  <div class="row">
+   <button id="prev" aria-label="Previous robot">«</button>
+   <button class="go" id="start" disabled>Start practice</button>
+   <button id="next" aria-label="Next robot">»</button>
+  </div>
+ </div>
+</section>
+<div id="hud" hidden>
+ <div id="bar">
+  <div class="matchMenus"><button id="exit">Main Menu</button><button id="options">Options</button></div>
+  <div class="fuelGoal blue" aria-label="Blue fuel progress"><i></i><span id="blueGoal"></span></div>
+  <span id="allianceArrow" aria-hidden="true"></span>
+  <div id="scoreboard" aria-label="Practice scoreboard">
+   <div class="matchTitle"><strong>REBUILT SIM</strong><span id="session"></span><strong>SIMULATED</strong></div>
+   <div class="matchLine">
+    <div class="teams blue" id="blueTeams"><span>—</span><span>—</span><span>—</span></div>
+    <b id="score" aria-label="Blue score">0</b>
+    <div id="timer">0:00</div>
+    <b id="redScore" aria-label="Red score">0</b>
+    <div class="teams red" id="redTeams"><span>—</span><span>—</span><span>—</span></div>
+   </div>
+   <div id="split" hidden><span id="segment"></span><span id="remaining"></span></div>
+  </div>
+  <div class="fuelGoal red" aria-label="Red fuel progress"><i></i><span id="redGoal"></span></div>
+  <div id="commands">
+   <button id="cam" title="Cycle camera" aria-label="Cycle camera"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="13" height="14" rx="2"/><path d="M15 10l7-4v12l-7-4z"/></svg></button>
+   <button id="record" aria-pressed="false" title="Record field video">REC</button>
+   <button id="reset" title="Reset practice" aria-label="Reset practice">↺</button>
+   <button id="help" title="Controls" aria-label="Controls">?</button>
+  </div>
+ </div>
+ <div id="feeds" hidden><canvas id="blueFeed" aria-label="Blue end view"></canvas><canvas id="redFeed" aria-label="Red end view"></canvas><strong>REBUILT 2026</strong></div>
+ <div id="inventory"><span id="rack">24</span><i></i> <span id="load">0/12</span></div>
+ <div id="readout"></div>
+ <div id="hint">WASD &nbsp; Drive　 Q / E &nbsp; Turn　 Shift &nbsp; Intake　 Space &nbsp; Fire　 C &nbsp; Camera　 Esc &nbsp; Pause</div>
+ <div id="touch"><div id="stick"><div></div></div><div id="buttons"><button data-code="KeyQ">↶</button><button data-code="KeyE">↷</button><button data-code="ShiftLeft">Intake</button><button data-code="Space">Fire</button></div></div>
+</div>
+<div id="note" role="status">Preparing garage…</div>
+<dialog id="panel"><div id="content"></div><form method="dialog"><button class="go">Done</button></form></dialog>
+<script type="module" src="main.js"></script>
+</body></html>

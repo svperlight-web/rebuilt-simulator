@@ -1,0 +1,7 @@
+Field model provenance
+FIRST Robotics Competition 2026 REBUILT, FE-2026-rev-rebuilt-playing-field.step
+Onshape AP242 export dated 2026-01-07. No claim of parity with later revisions.
+Field resources https://www.firstinspires.org/resources/library/frc/playing-field
+STEP mirror https://github.com/Paradox2102/frc-vision-scorer/blob/HEAD/data/field/FE-2026-rev-rebuilt-playing-field.step
+Source SHA256 2ad90e42f2c2db0fab5b22bb65aa0851089e414d568d4ebd127624fa230c7671
+FE-2026.glb is a simplified recolored mesh for Rebuilt Sim, with small hardware and internal detail reduced, fuel removed, and procedural surfaces handled by the renderer. Original rights remain with their owners.
