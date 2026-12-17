@@ -1,16 +1,16 @@
 import {scoreboard} from './scoreboard.js?v=physics1'
 import {carousel} from './carousel.js'
-import {overhead} from './lite.js?v=physics1'
+import {overhead} from './lite.js?v=physics3'
 import * as T from './three.module.js'
 import {RoomEnvironment} from './RoomEnvironment.js'
 import {loadRobot,disposeRobot} from './robot.js'
 import {arena} from './arena.js'
 import {drawBay} from './bay.js'
-import {height,step,reset,hub,radius} from './drive.js?v=physics1'
+import {height,step,reset,hub,radius} from './drive.js?v=physics3'
 import R from './rapier.js'
 import {createFieldPhysics} from './field-physics.js'
-import {createDetailedHopper,intakePath} from './detailed-hopper.js'
-import {createPhysicsControls,fieldPoint} from './physics-controls.js'
+import {createDetailedHopper,intakePath} from './detailed-hopper.js?v=physics3'
+import {createPhysicsControls,fieldPoint} from './physics-controls.js?v=physics3'
 import {createHopperFabric,stepHopperFabric} from './hopper-net.js?v=4'
 import {hopperNetRails,hopperNetPose} from './rails.js'
 const $=id=>document.getElementById(id),note=t=>$('note').textContent=t
@@ -60,7 +60,8 @@ const keys=new Set(),panel=$('panel'),target=new T.Vector3(),matrix=new T.Matrix
 const hopperTransform=new T.Object3D()
 // Compact display stacks, in chassis coordinates. No rigid-body packing.
 const stacks=[[.05,.32],[.046,.39],[.07,.23],[.04,.30],[.12,.29],[.14,.28],[.09,.24],[0,.23],[.06,.23],[.13,.32],[.07,.28],[.18,.25]]
-const viewNames=['Chase','Driver','Overhead','Broadcast']
+const viewNames=['Chase','Driver','Overhead','Broadcast','Close chase']
+const CLOSE_CHASE=4
 const scores=scoreboard(canvas)
 let autoToss=true,clean=true
 try{clean=localStorage.getItem('rebuilt.presentation')!=='event'}catch{}
@@ -126,7 +127,8 @@ function fit(){
   // Fit both near corners while keeping a sideline perspective.
   if(feeds)cam.aspect=w/(h-feedSize)
   cam.fov=2*Math.atan(clean?Math.max(.254,.706/cam.aspect):Math.max(.157,.399/cam.aspect))*180/Math.PI
- }else cam.fov=portrait?75:63
+ }else if(camera===CLOSE_CHASE)cam.fov=portrait?76:65
+ else cam.fov=portrait?75:63
  cam.updateProjectionMatrix();dirty=true
 }
 window.addEventListener('resize',fit);document.fonts.ready.then(fit)
@@ -195,8 +197,8 @@ $('cam').onclick=()=>{if(lite)return;camera=(camera+1)%viewNames.length;cameraLa
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{note('Fullscreen unavailable');setTimeout(()=>note(''),2200)}}
 function modal(settings){
  clear()
- $('content').innerHTML=settings?'<h2>Settings</h2><label>Match style<select id="presentation"><option value="clean">Clean</option><option value="event">Event</option></select></label><label>Practice clock<select id="duration"><option value="free">Free practice</option><option value="timed">2:40 countdown</option></select></label><label>Alliance<select id="side"><option value="1">Blue</option><option value="-1">Red</option></select></label><label>Simulation physics<select id="physics"><option value="gameplay">Gameplay</option><option value="detailed">Detailed contacts</option><option value="classic">Classic (lighter)</option></select></label><small id="restartNotice">Changing physics, clock or alliance restarts practice.</small><label>Camera<select id="view"><option>Chase</option><option>Driver</option><option>Overhead</option><option>Broadcast</option></select></label><label>Rotate garage robots<input id="spin" type="checkbox"></label><label>Graphics<select id="quality"><option value=".6">Low</option><option value=".8">Balanced</option><option value="1">High</option></select></label><label>Top speed<input type="range" min="2" max="6" step=".1" id="speed"><output id="units"></output></label><label>Automatic human player tosses<input id="feeder" type="checkbox"></label><label>Auto aim at alliance hub<input id="assist" type="checkbox"></label>':
- '<h2>Driver controls</h2><p>Collect yellow fuel with the front intake and shoot into your alliance hub. Each hub counts its own fuel. Options lets you switch sides, choose a camera or start a timed run. REC saves field video without the controls.</p><p><b>WASD / left stick</b> · Drive<br><b>Q and E / right stick</b> · Rotate<br><b>Shift / left trigger</b> · Hold to intake<br><b>Space / right trigger</b> · Hold to shoot<br><b>C / Y</b> · Cycle camera<br><b>R</b> · Reset run &nbsp; <b>Esc</b> · Pause</p><p>Chase uses robot-relative steering. Other cameras use screen-relative steering. Auto aim controls shot direction. Without it, face your alliance hub before firing.</p><p>The human player aims at your alliance hub automatically until the rack empties. You can disable this in Options. On touchscreens, use the left pad to drive and hold the buttons to turn, collect or shoot.</p>'
+ $('content').innerHTML=settings?'<h2>Settings</h2><label>Match style<select id="presentation"><option value="clean">Clean</option><option value="event">Event</option></select></label><label>Practice clock<select id="duration"><option value="free">Free practice</option><option value="timed">2:40 countdown</option></select></label><label>Alliance<select id="side"><option value="1">Blue</option><option value="-1">Red</option></select></label><label>Simulation physics<select id="physics"><option value="gameplay">Gameplay</option><option value="detailed">Detailed contacts</option><option value="classic">Classic (lighter)</option></select></label><small id="restartNotice">Changing physics, clock or alliance restarts practice.</small><label>Camera<select id="view"><option>Chase</option><option>Driver</option><option>Overhead</option><option>Broadcast</option><option>Close chase</option></select></label><label>Rotate garage robots<input id="spin" type="checkbox"></label><label>Graphics<select id="quality"><option value=".6">Low</option><option value=".8">Balanced</option><option value="1">High</option></select></label><label>Top speed<input type="range" min="2" max="6" step=".1" id="speed"><output id="units"></output></label><label>Automatic human player tosses<input id="feeder" type="checkbox"></label><label>Auto aim at alliance hub<input id="assist" type="checkbox"></label>':
+ '<h2>Driver controls</h2><p>Collect yellow fuel with the front intake and shoot into your alliance hub. Each hub counts its own fuel. Options lets you switch sides, choose a camera or start a timed run. REC saves field video without the controls.</p><p><b>WASD / left stick</b> · Drive<br><b>Q and E / right stick</b> · Rotate<br><b>Shift / left trigger</b> · Hold to intake<br><b>Space / right trigger</b> · Hold to shoot<br><b>C / Y</b> · Cycle camera<br><b>R</b> · Reset run &nbsp; <b>Esc</b> · Pause</p><p>Chase and Close chase use robot-relative steering. Other cameras use screen-relative steering. Auto aim controls shot direction. Without it, face your alliance hub before firing.</p><p>The human player aims at your alliance hub automatically until the rack empties. You can disable this in Options. On touchscreens, use the left pad to drive and hold the buttons to turn, collect or shoot.</p>'
  if(settings){
   $('presentation').value=clean?'clean':'event'
   $('presentation').onchange=e=>{
@@ -267,7 +269,7 @@ function inputs(){
  let g;try{g=Array.from(navigator.getGamepads?.()||[]).find(Boolean)}catch{}
  const axis=i=>Math.abs(g?.axes[i])>.13?g.axes[i]:0,pressed=i=>g?.buttons[i]?.pressed
  if(pressed(3)&&!wasPad)$('cam').click();wasPad=pressed(3)
- return {forward:key('KeyW','ArrowUp')-key('KeyS','ArrowDown')-axis(1)-stick[1],right:key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+axis(0)+stick[0],turn:T.MathUtils.clamp(key('KeyE')-key('KeyQ')+axis(2),-1,1),intake:key('ShiftLeft','ShiftRight')||pressed(6),fire:key('Space')||pressed(7),side:bot.row.id==="5000",relative:!lite&&camera===0,speed,reach:bot.deploySeconds,aim:assist}
+ return {forward:key('KeyW','ArrowUp')-key('KeyS','ArrowDown')-axis(1)-stick[1],right:key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+axis(0)+stick[0],turn:T.MathUtils.clamp(key('KeyE')-key('KeyQ')+axis(2),-1,1),intake:key('ShiftLeft','ShiftRight')||pressed(6),fire:key('Space')||pressed(7),side:bot.row.id==="5000",relative:!lite&&(camera===0||camera===CLOSE_CHASE),speed,reach:bot.deploySeconds,aim:assist}
 }
 function practice(dt){
  const s=state,input=inputs()
@@ -329,6 +331,13 @@ function practice(dt){
  if(camera===0){
   cam.position.set(s.x-sin*2.82*zoom,y+1.95*zoom,s.z+cos*2.82*zoom)
   target.set(s.x+sin*1.6,y+.77,s.z-cos*1.6)
+ }else if(camera===CLOSE_CHASE){
+  // Slightly off-centre and elevated to show both the hopper opening and
+  // shooter while keeping the field ahead readable. Back out on phones.
+  const pull=Math.max(1,Math.min(1.55,.84/cam.aspect));
+  const back=1.55*pull,shoulder=.30;
+  cam.position.set(s.x-sin*back+cos*shoulder,y+1.48+.32*(pull-1),s.z+cos*back+sin*shoulder)
+  target.set(s.x+sin*.42,y+.50,s.z-cos*.42)
  }else if(camera===1){
   cam.position.set(0,3.95,11.1*alliance);target.set(0,.12,3.85*alliance)
  }else if(camera===3){

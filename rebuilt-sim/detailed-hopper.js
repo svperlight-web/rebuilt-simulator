@@ -12,7 +12,7 @@ class Point {
 }
 export function createDetailedHopper(R,id,{foam=true,solverIterations=10}={}){
  const bin=hopperBounds(id),wall=bin.max[0]
- const particles=new Map(),ordered=[],reservations=new WeakMap()
+ const particles=new Map(),ordered=[],guides=new Map(),reservations=new WeakMap()
  const world=createHopperWorld(R,bin,stepTime,{foam,solverIterations})
  const [,lift,transfer]=intakePath(id)
  let elapsed=0,bank=0,vx=null,vz=null,lastTurn=null,ax=0,az=0,turnAcceleration=0
@@ -99,11 +99,24 @@ export function createDetailedHopper(R,id,{foam=true,solverIterations=10}={}){
    bank=Math.min(.067,bank+dt)
    while(bank+1e-9>=stepTime){
     elapsed+=stepTime;bank-=stepTime
-    const intake=bin.pose>.6?{lift:new Point(...lift),axis:id==='5000'?'z':'x',sign:id==='5000'?-1:1}:null
+    const intake=bin.pose>.6&&!s.power?.feedTarget?{lift:new Point(...lift),axis:id==='5000'?'z':'x',sign:id==='5000'?-1:1}:null
+    const guide=s.power?.feed
+    for(const b of guides.keys())if(b!==guide?.b)guides.delete(b)
+    let proxy=null
+    if(guide?.b.feedPose){
+     const b=guide.b,p=b.feedPose
+     proxy=guides.get(b)
+     if(!proxy){proxy={local:new Point(p.x,p.y,p.z)};guides.set(b,proxy)}
+     else proxy.local.set(p.x,p.y,p.z)
+    }
+    const feeder=s.power?.feedTarget
+    const centerX=(bin.min[0]+bin.max[0])*.5
+    const drive=feeder?{x:Math.sign(feeder.x-centerX||-1)*1.9,z:Math.sin(elapsed*15)*.85}:intake?{x:-2.8,z:0}:null
     world.step(ordered,{x:-ax,y:-9.81,z:-az},-turn,-turnAcceleration,
-     intake?{x:-2.8,z:0}:null,[],[],intake,elapsed)
+     drive,[],proxy?[{ball:proxy}]:[],intake,elapsed)
+    if(proxy){const r=proxy.foamReaction;guide.b.hopperReaction=r?Math.hypot(r.x,r.y,r.z):0}
    }
   },
-  free(){world.free();ordered.length=0;particles.clear()}
+  free(){world.free();ordered.length=0;particles.clear();guides.clear()}
  }
 }

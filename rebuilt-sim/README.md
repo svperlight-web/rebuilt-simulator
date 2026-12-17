@@ -20,7 +20,7 @@ Inspect the intake, then start practice. Hold Shift to deploy the intake and mov
 | Reset | R | On-screen button |
 | Pause | Escape | On-screen controls |
 
-Touch devices have a drive pad and separate action buttons. Chase uses robot-relative controls. Broadcast, overhead and driver views use screen-relative controls. Desktop starts in Broadcast and phones start in Chase when 3D is available. Desktop gamepad detection may require a button press with the page focused.
+Touch devices have a drive pad and separate action buttons. Chase and Close chase use robot-relative controls. Close chase is a tighter rear view for watching the hopper, feeder and launcher. Broadcast, overhead and driver views use screen-relative controls. Desktop starts in Broadcast and phones start in Chase when 3D is available. Desktop gamepad detection may require a button press with the page focused.
 
 ## Simulation physics
 
@@ -46,4 +46,4 @@ The competition arena combines the FE-2026 CAD with custom carpet, nets, stands 
 
 ## Tests
 
-Node 24 can run `node verify.mjs` for assembly tests and `node test-drive.mjs` for baseline pickup, scoring and driving checks. Run `node test-field-physics.mjs`, `node test-detailed-hopper.mjs` and `node test-physics-port.mjs` for the new engine and fleet checks. The viewer uses Three.js, Meshoptimizer and a DejaVu Sans subset. See included license files. The supplied robot assets retain their original ownership.
+Node 24 can run `node verify.mjs` for assembly tests and `node test-drive.mjs` for baseline pickup, scoring and driving checks. Run `node test-field-physics.mjs`, `node test-detailed-hopper.mjs` and `node test-physics-port.mjs` for the new engine and fleet checks. `node test-full-hopper.mjs` checks that packed hoppers feed and empty when open and closed. The viewer uses Three.js, Meshoptimizer and a DejaVu Sans subset. See included license files. The supplied robot assets retain their original ownership.

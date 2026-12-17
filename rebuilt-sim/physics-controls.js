@@ -15,7 +15,7 @@ export function createPhysicsControls(id='6800',mode='detailed'){
  const motor=createMechanismPhysics(),detailed=mode==='detailed'
  const profile=shooterProfile(id),lanes=profile.muzzles.map(p=>fuelChannel(id,p).map(asPoint))
  const mass=49.4
- return {motor,detailed,id,profile,lanes,wheels:[0,0,0,0],lastLoad:0,blocked:0,feed:null,nextLane:0,feedBlocked:0,shots:0,
+ return {motor,detailed,id,profile,lanes,wheels:[0,0,0,0],lastLoad:0,blocked:0,feed:null,nextLane:0,feedBlocked:0,jamTime:0,feedTarget:null,shots:0,
   speeds:{intake:0,feed:0,shoot:0},intakeTargets:new Set(),mass}
 }
 export function motorDrive(s,input,dt,dx,dz){
@@ -47,8 +47,9 @@ export function mechanismStep(s,input,dt){
  p.blocked=Math.max(0,p.blocked-dt)
  p.feedBlocked=Math.max(0,p.feedBlocked-dt)
  p.speeds=p.motor.step({dt,intake:input.intake,feed:input.fire,shoot:input.fire,
-  intakeLoad:.04+(p.blocked?.53:0),feedLoad:s.loaded*.002+(p.feed?.11:0)+(p.feedBlocked?.73:0),
+  intakeLoad:.04+(p.blocked?.53:0),feedLoad:s.loaded*.002+(p.feed?.11:0)+(p.feedBlocked?.52:0)+Math.min(.42,(p.feed?.b.hopperReaction??0)/38),
   shootLoad:p.feed?.025:0,detailed:p.detailed,downpour:p.id==='6800'})
+ if(!input.fire){p.jamTime=0;p.feedTarget=null}
  s.spin=p.speeds.shoot
  p.intakeTargets.clear()
 }
@@ -80,6 +81,7 @@ export function feedShot(s,input,dt,floor,goal,hub){
  if(!p.feed&&input.fire&&s.loaded&&s.wait<=0&&s.spin>.83&&p.speeds.feed>.25){
   const lane=p.lanes[p.nextLane%p.lanes.length]
   const from=lane[0]
+  p.feedTarget=from
   const seats=s.hopper.poses().filter(q=>q.ball?.held&&!q.ball.feeding)
   seats.sort((a,b)=>distance(a,from)-distance(b,from))
   const v={x:0,y:0,z:0}
@@ -94,11 +96,16 @@ export function feedShot(s,input,dt,floor,goal,hub){
     return u<.08||(dx-u*v.x)**2+(dy-u*v.y)**2+(dz-u*v.z)**2>(p.detailed?.139:.144)**2
    })
   }
-  const seat=seats.find(safe)
-  if(!seat&&seats.length){p.feedBlocked=.1;p.nextLane++}
+  const clear=seats.find(safe)
+  // The rollers can move neighboring fuel; packed balls are not fixed walls.
+  // Let the hopper floor jostle the pile first, then draw the closest piece in
+  // slowly with physical contact against its neighbors.
+  const seat=clear??(p.jamTime>=.30?seats[0]:null)
+  if(!seat&&seats.length){p.feedBlocked=.09;p.jamTime+=dt;p.nextLane++}
   if(seat){
+   p.jamTime=0
    const b=seat.ball;b.feeding=true
-   p.feed={b,points:[{x:seat.x,y:seat.y,z:seat.z},...lane],i:0,t:0}
+   p.feed={b,points:[{x:seat.x,y:seat.y,z:seat.z},...lane],i:0,t:0,crowded:!clear}
    p.nextLane++
   }
  }
@@ -106,7 +113,9 @@ export function feedShot(s,input,dt,floor,goal,hub){
  if(!guide)return
  const {b,points}=guide
  if(input.fire&&s.spin>.72){
-  let budget=dt*(4.3+1.6*s.spin)*p.speeds.feed
+  const pushing=guide.i===0&&guide.crowded
+  const reaction=b.hopperReaction??0
+  let budget=dt*(pushing?Math.max(.47,1.55/(1+reaction*.06)):4.3+1.6*s.spin)*p.speeds.feed
   while(guide.i<points.length-1){
    const a=points[guide.i],c=points[guide.i+1],span=Math.max(distance(a,c),.00001)
    const left=span*(1-guide.t)
@@ -121,7 +130,7 @@ export function feedShot(s,input,dt,floor,goal,hub){
  const t=.72+d*.045,ratio=p.detailed?clamp(s.spin,.84,1.015):1
  const variance=p.detailed?Math.sin(++p.shots*2.391)*.045:0
  Object.assign(b,muzzle,{held:false,feeding:false,feedPose:null,shot:true,
-  vx:((input.aim?tx:d*Math.sin(s.yaw))/t+variance)*ratio,
+  hopperReaction:0,vx:((input.aim?tx:d*Math.sin(s.yaw))/t+variance)*ratio,
   vz:(input.aim?tz:-d*Math.cos(s.yaw))/t*ratio,
   vy:((goal-muzzle.y)/t+4.905*t)*ratio})
  s.loaded--;s.wait=1/p.profile.bps;p.motor.shot();p.feed=null
