@@ -27,7 +27,7 @@ if(!params.has('lite')){
 }
 const lite=!renderer
 const physicsModes=['gameplay','detailed','classic']
-let physicsMode='gameplay'
+let physicsMode='detailed'
 try{const saved=localStorage.getItem('rebuilt.physics');if(physicsModes.includes(saved))physicsMode=saved}catch{}
 if(physicsModes.includes(params.get('physics')))physicsMode=params.get('physics')
 if(lite){

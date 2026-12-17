@@ -24,10 +24,9 @@ Touch devices have a drive pad and separate action buttons. Chase uses robot-rel
 
 ## Simulation physics
 
-Open **Settings → Simulation physics**. **Gameplay** is the default:
-Rapier field-ball collisions, CAD-based hopper space, physical pickup contact,
+Open **Settings → Simulation physics**. **Gameplay** uses Rapier field-ball collisions, CAD-based hopper space, physical pickup contact,
 load-sensitive motor torque and launch from the modeled feeder and outlet.
-**Detailed contacts** adds compliant foam, more hopper solver iterations and
+**Detailed contacts** is the default and adds compliant foam, more hopper solver iterations and
 flywheel-load variation. **Classic (lighter)** keeps the original lightweight
 practice physics. Switching profiles restarts the current practice run.
 The 3D card carousel, cameras, controls and field are the same in all profiles.

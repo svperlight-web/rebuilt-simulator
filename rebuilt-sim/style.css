@@ -197,3 +197,14 @@ h1{font-size:4vw;margin:1.4vh 0 0}
  .clean #bar .matchMenus,.clean #bar #commands{top:65px}
 }
 .clean .teams:before{content:attr(data-label)}
+
+/* Press-and-hold game controls should not invoke iOS selection or callout. */
+@media (any-pointer: coarse) {
+  header,#garage,#hud,#stage,#bay,dialog button {
+    -webkit-user-select:none;
+    user-select:none;
+    -webkit-touch-callout:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  button { -webkit-tap-highlight-color:transparent; }
+}
