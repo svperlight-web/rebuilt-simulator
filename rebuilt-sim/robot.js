@@ -468,7 +468,7 @@ export async function loadRobot(row) {
                 .multiply(hoodReference).premultiply(hoodParent)
                 .multiply(hoodParentInverse);
         },
-        apply({deploy,secondaryDeploy,hopper,netFabric,aim,aims,spin,clock}) {
+        apply({deploy,secondaryDeploy,hopper,netFabric,aim,aims,spin,hoodSpin=spin,clock}) {
         for(const t of tracks){
             let sample=0;
             switch(t.mode){
@@ -478,7 +478,7 @@ export async function loadRobot(row) {
                     break;
                 case 'hopper': sample=active*(row.id==='6800'?deploy:Math.max(hopper,deploy));break;
                 case 'spin': break;
-                case 'hood': sample=Math.min(hoodDuration,(row.id==='6800'?1.8:74/30)*spin);break;
+                case 'hood': sample=Math.min(hoodDuration,(row.id==='6800'?1.8:74/30)*hoodSpin);break;
             }
             const values=t.sampler?.evaluate(sample);
             if(t.mode==='deploy'&&t.prop==='quaternion'&&(row.id==='1425'||row.id==='4915')){

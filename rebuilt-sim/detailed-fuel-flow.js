@@ -537,9 +537,13 @@ export function createHopperWorld(R,bin,dt,{foam=false,solverIterations=10}={}){
                 let rigid=guides.get(ball);
                 if(!rigid){
                     rigid=world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(p.x,p.y,p.z));
-                    world.createCollider(ballCollider(RADIUS-.002,0x00020001,.16),rigid);
+                    world.createCollider(ballCollider(ball.guideRadius??RADIUS-.002,0x00020001,.16),rigid);
                     guides.set(ball,rigid);
-                }else rigid.setNextKinematicTranslation(p);
+                }else {
+                    rigid.setNextKinematicTranslation(p);
+                    if(ball.guideRadius!==undefined&&Math.abs(rigid.collider(0).radius()-ball.guideRadius)>.002)
+                        rigid.collider(0).setRadius(ball.guideRadius);
+                }
                 if(foam){
                     const old=rigid.translation();
                     softGuides.push({ball,p,v:{x:(p.x-old.x)/dt,y:(p.y-old.y)/dt,z:(p.z-old.z)/dt}});

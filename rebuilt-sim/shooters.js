@@ -1,3 +1,4 @@
+import {cadFeederContacts} from './cad-feeder-contacts.js?v=cad1'
 // Muzzle coordinates are in robot-local glTF axes. Rates are aggregate
 // release targets across the whole mechanism.
 const profiles={
@@ -54,35 +55,16 @@ export function shooterProfile(id){
     const [type,bps,flight,x,y,z,lanes]=profiles[id];
     const [bpsSource,bpsReference]=references[id];
     return {type,bps,flight,forward:exitForward[id]??[-1,0,0],bpsSource,bpsReference,
-        muzzles:lanes.map(offset=>[x,y,z+offset])};
+        muzzles:cadFeederContacts[id].map(([path])=>path.at(-1)),contacts:cadFeederContacts[id]};
 }
 
-// Centerline landmarks in the model's shooting pose, in metres. Wide
-// shooters have different feed and roller positions even at the same width.
-const feederLandmarks={
-    '581':  [[.015,.27,0],[-.112,.302,0],[-.211,.381,0],[-.226,.494,0]],
-    '1114': [[.096,.297,0],[-.093,.324,0],[-.254,.575,0],[-.252,.678,0]],
-    '1425': [[.055,.246,0],[-.109,.286,0],[-.156,.407,0],[-.203,.496,0]],
-    '1678': [[.096,.248,0],[-.102,.293,0],[-.259,.385,0],[-.337,.533,0]],
-    '1690': [[.060,.263,-.085],[-.134,.305,-.187],[-.119,.426,-.180],[-.068,.544,-.157]],
-    '1706': [[.086,.242,0],[-.076,.270,0],[-.162,.397,0],[-.192,.465,0]],
-    '4915': [[.120,.264,.120],[-.135,.355,.147],[-.135,.474,.127]],
-    '5000': [[.127,.232,0],[-.038,.312,-.008],[-.021,.423,-.008],[.027,.520,-.008]],
-    '6328': [[.078,.247,0],[-.069,.288,0],[-.179,.334,0],[-.195,.516,0]],
-    '6800': [[.055,.259,0],[-.104,.276,0],[-.230,.405,0],[-.270,.548,0]],
-    '7769': [[.125,.263,0],[-.054,.283,0],[-.084,.273,0],[-.134,.273,0],[-.184,.323,0]],
-    '9072': [[.10,.20,0],[-.015,.275,0],[-.111,.35,0]],
-};
+// The route and throat clearances are baked from the rendered CAD, not the
+// previous nominal landmarks. Each entry is in robot local model coordinates.
 export function fuelChannel(id,muzzle){
-    const points=feederLandmarks[id];
-    const spread=id==='1706'||id==='9072'||profiles[id][6].length>1;
-    const path=points.map(([x,y,z],i)=>[x,y,spread?muzzle[2]*(i===0?.68:1):z]);
-    if(id==='4915')path[2]=[muzzle[0],muzzle[1]-.043,muzzle[2]+.064];
-    if(id==='1706'){
-        path[2][2]+= .040;
-        path[3][2]+= .023;
-    }
-    return [...path,muzzle];
+    return cadFeederContacts[id].reduce((best,c)=>{
+        const delta=v=>v[0].at(-1).reduce((sum,k,i)=>sum+(k-muzzle[i])**2,0)
+        return delta(c)<delta(best)?c:best
+    })[0];
 }
 
 // Keep aiming attached to the actual CAD exit. Fixed launchers point with

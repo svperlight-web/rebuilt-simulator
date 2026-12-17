@@ -1,6 +1,6 @@
 // Local-frame Rapier cargo physics; the field state remains authoritative
 // for ball identity, scoring, and the held/free transition.
-import {createHopperWorld,hopperBounds,hopperHeights,hopperNetPose,intakePath} from './detailed-fuel-flow.js'
+import {createHopperWorld,hopperBounds,hopperHeights,hopperNetPose,intakePath} from './detailed-fuel-flow.js?v=physics9'
 export {intakePath}
 const stepTime=1/120,radius=.075
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
@@ -108,6 +108,7 @@ export function createDetailedHopper(R,id,{foam=true,solverIterations=10}={}){
      let proxy=guides.get(b)
      if(!proxy){proxy={local:new Point(p.x,p.y,p.z)};guides.set(b,proxy)}
      else proxy.local.set(p.x,p.y,p.z)
+     proxy.guideRadius=p.skin?.length?Math.max(.031,.075*Math.min(...p.skin)):.073
      proxies.push({ball:proxy,b})
     }
     for(const b of guides.keys())if(!active.has(b))guides.delete(b)

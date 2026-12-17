@@ -2,8 +2,8 @@
 // Local robot +X is forward and +Z is right. Field forward at yaw 0 is -Z.
 import {createMechanismPhysics,drivetrainForce} from './mechanism-physics.js'
 import {rollerContact} from './contact-transport.js'
-import {shooterProfile,fuelChannel,aimedMuzzle,launchVector,alignedForShot,clusterSize,shotTexture,isWideShooter} from './shooters.js?v=physics8'
-import {createFeedGuide,feedPoint,advanceFeed} from './shooter-transport.js?v=physics8'
+import {shooterProfile,fuelChannel,aimedMuzzle,launchVector,alignedForShot,clusterSize,shotTexture,isWideShooter} from './shooters.js?v=physics9'
+import {createFeedGuide,feedPoint,advanceFeed,contactShape} from './shooter-transport.js?v=physics9'
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
 const asPoint=([x,y,z])=>({x,y,z})
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
@@ -16,7 +16,7 @@ export function createPhysicsControls(id='6800',mode='detailed'){
  const motor=createMechanismPhysics(),detailed=mode==='detailed'
  const profile=shooterProfile(id),lanes=profile.muzzles.map(p=>fuelChannel(id,p).map(asPoint))
  const mass=49.4,wide=isWideShooter(profile),multi=lanes.length>1
- return {motor,detailed,id,profile,lanes,wide,multi,wheels:[0,0,0,0],lastLoad:0,blocked:0,feeds:[],nextShot:0,packet:0,packetWait:null,shotTimes:[],nextLane:0,feedBlocked:0,jamTime:0,feedTarget:null,shots:0,
+ return {motor,hood:0,detailed,id,profile,lanes,wide,multi,wheels:[0,0,0,0],lastLoad:0,blocked:0,feeds:[],nextShot:0,packet:0,packetWait:null,shotTimes:[],nextLane:0,feedBlocked:0,jamTime:0,feedTarget:null,shots:0,
   speeds:{intake:0,feed:0,shoot:0},intakeTargets:new Set(),mass}
 }
 export function motorDrive(s,input,dt,dx,dz){
@@ -47,6 +47,8 @@ export function mechanismStep(s,input,dt){
  const p=s.power
  p.blocked=Math.max(0,p.blocked-dt)
  p.feedBlocked=Math.max(0,p.feedBlocked-dt)
+ const hoodTarget=input.fire||p.feeds.length?1:0
+ p.hood+=clamp(hoodTarget-p.hood,-4*dt,7.2*dt)
  p.speeds=p.motor.step({dt,intake:input.intake,feed:input.fire,shoot:input.fire,
   intakeLoad:.04+(p.blocked?.53:0),feedLoad:s.loaded*.002+Math.min(.18,p.feeds.length*(p.wide?.025:.045))+(p.feedBlocked?.52:0)+
   Math.min(p.wide?.22:.42,p.feeds.reduce((sum,g)=>sum+(g.b.hopperReaction??0),0)/(p.wide?90:38)),
@@ -103,7 +105,7 @@ function loadParallel(s){
   if(!seat)continue
   const b=seat.ball,start={x:seat.x,y:seat.y,z:seat.z}
   b.feeding=true;b.feedPose=start
-  p.feeds.push(createFeedGuide(b,i,[start,...lane],false))
+  p.feeds.push(createFeedGuide(b,i,[start,...lane],false,p.profile.contacts[i][1]))
   p.nextLane=(i+1)%n
  }
 }
@@ -145,20 +147,20 @@ export function feedShot(s,input,dt,floor,goal,hub){
    const b=seat.ball;b.feeding=true
    const start={x:seat.x,y:seat.y,z:seat.z}
    b.feedPose=start
-   p.feeds.push(createFeedGuide(b,laneIndex,[start,...lane],!clear))
+   p.feeds.push(createFeedGuide(b,laneIndex,[start,...lane],!clear,p.profile.contacts[laneIndex][1]))
    p.nextLane++
   }
  }
  const ready=[],exited=[]
- const hood=s.hoodSample?.(s.spin)
- const withHood=(pose,progress)=>{
-  if(!hood||progress<=0)return pose
-  return lerp(pose,hood(pose),Math.min(1,progress))
- }
  const transform=(guide,pose,q)=>{
-  const alpha=clamp((q-guide.gate)/(guide.end-guide.gate),0,1)
+  // The moving turret owns the final chamber; keep the floor/bed fixed.
+  const slide=Math.min(.24,guide.end-guide.lengths[1])
+  const alpha=clamp(1-(guide.end-q)/Math.max(.001,slide),0,1)
   const swivel=aimedMuzzle(s.shooterAim,guide.lane,pose)
-  return withHood(lerp(pose,swivel,alpha),alpha)
+  const local=lerp(pose,swivel,alpha)
+  local.skin=contactShape(guide)
+  local.yaw=alpha*(s.shooterAim?.angles[guide.lane]??0)
+  return local
  }
  for(let i=0;i<p.feeds.length;i++){
   const guide=p.feeds[i],{b,points}=guide
@@ -182,7 +184,7 @@ export function feedShot(s,input,dt,floor,goal,hub){
    if(guide.q>=guide.end-1e-7)exited.push({guide,muzzle})
    continue
   }
-  if(guide.q<guide.gate-1e-7||!input.fire||s.spin<.79||s.time+1e-8<p.nextShot)continue
+  if(guide.q<guide.gate-1e-7||!input.fire||s.spin<.79||p.hood<.995||s.time+1e-8<p.nextShot)continue
   if(!alignedForShot(s,input,guide.lane,hub,muzzle))continue
   if(!ready.some(r=>r.guide.lane===guide.lane||distance(r.muzzle,muzzle)<.1495))
    ready.push({guide,muzzle})
@@ -191,7 +193,7 @@ export function feedShot(s,input,dt,floor,goal,hub){
   const {b,lane,texture:q}=guide
   const ratio=p.detailed?clamp(1+(s.spin-1)*.40,.989,1.004):1
   Object.assign(b,muzzle,launchVector(s,input,lane,muzzle,p.profile,goal,hub,ratio*q.speed,q.side,q.arc),
-   {held:false,feeding:false,feedPose:null,shot:true,hopperReaction:0})
+   {held:false,feeding:false,feedPose:null,shot:true,hopperReaction:0,releaseSkin:b.feedPose?.skin,releaseYaw:Math.PI/2-s.yaw-(b.feedPose?.yaw??0),releaseAt:s.time})
   s.loaded--;p.motor.shot();p.feeds.splice(p.feeds.indexOf(guide),1)
   p.shots++;p.shotTimes.push(s.time)
  }

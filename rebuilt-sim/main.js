@@ -1,17 +1,17 @@
 import {scoreboard} from './scoreboard.js?v=physics1'
 import {carousel} from './carousel.js'
-import {shooterProfile,createShooterAim} from './shooters.js?v=physics8'
-import {overhead} from './lite.js?v=physics8'
+import {shooterProfile,createShooterAim} from './shooters.js?v=physics9'
+import {overhead} from './lite.js?v=physics9'
 import * as T from './three.module.js'
 import {RoomEnvironment} from './RoomEnvironment.js'
-import {loadRobot,disposeRobot} from './robot.js'
+import {loadRobot,disposeRobot} from './robot.js?v=physics9'
 import {arena} from './arena.js'
 import {drawBay} from './bay.js'
-import {height,step,reset,hub,radius} from './drive.js?v=physics8'
+import {height,step,reset,hub,radius} from './drive.js?v=physics9'
 import R from './rapier.js'
 import {createFieldPhysics} from './field-physics.js'
-import {createDetailedHopper,intakePath} from './detailed-hopper.js?v=physics4'
-import {createPhysicsControls,fieldPoint} from './physics-controls.js?v=physics8'
+import {createDetailedHopper,intakePath} from './detailed-hopper.js?v=physics9'
+import {createPhysicsControls,fieldPoint} from './physics-controls.js?v=physics9'
 import {createHopperFabric,stepHopperFabric} from './hopper-net.js?v=4'
 import {hopperNetRails,hopperNetPose} from './rails.js'
 const $=id=>document.getElementById(id),note=t=>$('note').textContent=t
@@ -190,17 +190,6 @@ function restart(){
   state.hopper=createDetailedHopper(R,id,{foam:physicsMode==='detailed',solverIterations:physicsMode==='detailed'?12:8})
   state.hopper.intakePath=intakePath(id)
   state.power=createPhysicsControls(id,physicsMode)
-  if(bot?.hoodOrigin&&bot.hoodRotation){
-   const pivot=bot.hoodOrigin,scratch=new T.Vector3()
-   state.hoodSample=spin=>{
-    const rotation=bot.hoodRotation(spin)
-    if(!rotation)return null
-    return p=>{
-     const v=scratch.set(p.x,p.y,p.z).sub(pivot).applyQuaternion(rotation).add(pivot)
-     return {x:v.x,y:v.y,z:v.z}
-    }
-   }
-  }
   state.hopper.step(state,0)
  }
  scores.roster(rows[index].id,alliance,timed)
@@ -331,12 +320,18 @@ function practice(dt){
  const aims=s.shooterAim?.angles.map(angle=>-angle)
  const id=rows[index].id
  if(!s.hopper&&hopperNetRails[id])stepHopperFabric(fabric,hopperNetPose(id,s.deploy),s.loaded>=7?[{x:.31,z:0,pressure:(s.loaded-6)*.08}]:[],dt)
- bot.apply({deploy:s.deploy,secondaryDeploy:s.deploy,hopper:s.deploy,spin:s.spin,aim:0,aims,clock,netFabric:s.hopper?.fabric??fabric})
+ bot.apply({deploy:s.deploy,secondaryDeploy:s.deploy,hopper:s.deploy,spin:s.spin,hoodSpin:s.power?.hood??s.spin,aim:0,aims,clock,netFabric:s.hopper?.fabric??fabric})
  let j=0,k=1
  shadows.setMatrixAt(0,matrix.makeScale(1.6,1,1.6).setPosition(s.x,y+.012,s.z))
  for(const b of s.balls){
   if(b.held)continue
-  fuel.setMatrixAt(j++,matrix.makeTranslation(b.x,b.y,b.z))
+  if(b.releaseSkin&&s.time-b.releaseAt<.060){
+   const t=Math.max(0,1-(s.time-b.releaseAt)/.060)
+   hopperTransform.position.set(b.x,b.y,b.z)
+   hopperTransform.rotation.set(0,b.releaseYaw??0,0)
+   hopperTransform.scale.set(...b.releaseSkin.map(r=>1+(r-1)*t))
+   hopperTransform.updateMatrix();fuel.setMatrixAt(j++,hopperTransform.matrix)
+  }else fuel.setMatrixAt(j++,matrix.makeTranslation(b.x,b.y,b.z))
   if(!b.racked&&!b.transit)shadows.setMatrixAt(k++,matrix.makeScale(.2,1,.2).setPosition(b.x,height(b.x,b.z)+.012,b.z))
  }
  if(s.hopper){
@@ -345,7 +340,9 @@ function practice(dt){
   for(const pose of poses){
    const p=fieldPoint(s,pose,y),c=Math.min(.065,pose.foamCompression??0)
    hopperTransform.position.set(p.x,p.y,p.z)
-   hopperTransform.scale.set(1+c*.35,1-c,1+c*.35)
+   hopperTransform.rotation.set(0,pose.skin?Math.PI/2-s.yaw-(pose.yaw??0):0,0)
+   if(pose.skin)hopperTransform.scale.set(...pose.skin)
+   else hopperTransform.scale.set(1+c*.35,1-c,1+c*.35)
    hopperTransform.updateMatrix();fuel.setMatrixAt(j++,hopperTransform.matrix)
   }
  }else{
