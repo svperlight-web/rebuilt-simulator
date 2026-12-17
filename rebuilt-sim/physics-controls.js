@@ -2,7 +2,7 @@
 // Local robot +X is forward and +Z is right. Field forward at yaw 0 is -Z.
 import {createMechanismPhysics,drivetrainForce} from './mechanism-physics.js'
 import {rollerContact} from './contact-transport.js'
-import {shooterProfile,fuelChannel,aimedMuzzle,launchVector,alignedForShot,clusterSize,shotTexture} from './shooters.js?v=physics6'
+import {shooterProfile,fuelChannel,aimedMuzzle,launchVector,alignedForShot,clusterSize,shotTexture,isWideShooter} from './shooters.js?v=physics7'
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
 const asPoint=([x,y,z])=>({x,y,z})
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
@@ -14,8 +14,8 @@ export const fieldPoint=(s,p,height)=>({
 export function createPhysicsControls(id='6800',mode='detailed'){
  const motor=createMechanismPhysics(),detailed=mode==='detailed'
  const profile=shooterProfile(id),lanes=profile.muzzles.map(p=>fuelChannel(id,p).map(asPoint))
- const mass=49.4
- return {motor,detailed,id,profile,lanes,wheels:[0,0,0,0],lastLoad:0,blocked:0,feeds:[],nextShot:0,packet:0,packetWait:null,shotTimes:[],nextLane:0,feedBlocked:0,jamTime:0,feedTarget:null,shots:0,
+ const mass=49.4,wide=isWideShooter(profile)
+ return {motor,detailed,id,profile,lanes,wide,wheels:[0,0,0,0],lastLoad:0,blocked:0,feeds:[],nextShot:0,packet:0,packetWait:null,shotTimes:[],nextLane:0,feedBlocked:0,jamTime:0,feedTarget:null,shots:0,
   speeds:{intake:0,feed:0,shoot:0},intakeTargets:new Set(),mass}
 }
 export function motorDrive(s,input,dt,dx,dz){
@@ -47,7 +47,8 @@ export function mechanismStep(s,input,dt){
  p.blocked=Math.max(0,p.blocked-dt)
  p.feedBlocked=Math.max(0,p.feedBlocked-dt)
  p.speeds=p.motor.step({dt,intake:input.intake,feed:input.fire,shoot:input.fire,
-  intakeLoad:.04+(p.blocked?.53:0),feedLoad:s.loaded*.002+Math.min(.18,p.feeds.length*.045)+(p.feedBlocked?.52:0)+Math.min(.42,p.feeds.reduce((sum,g)=>sum+(g.b.hopperReaction??0),0)/38),
+  intakeLoad:.04+(p.blocked?.53:0),feedLoad:s.loaded*.002+Math.min(.18,p.feeds.length*(p.wide?.025:.045))+(p.feedBlocked?.52:0)+
+  Math.min(p.wide?.22:.42,p.feeds.reduce((sum,g)=>sum+(g.b.hopperReaction??0),0)/(p.wide?90:38)),
   shootLoad:Math.min(.04,p.feeds.length*.012),detailed:p.detailed,downpour:p.id==='6800'})
  if(!input.fire){p.jamTime=0;p.feedTarget=null;p.nextShot=0;p.packetWait=null}
  s.spin=p.speeds.shoot
@@ -76,6 +77,37 @@ export function contactCapture(s,b,input,dt,local,floor){
  b.held=true;b.shot=false;s.loaded++
  return true
 }
+// A roller spanning the hopper draws from the width of its bed. Pick one
+// real fuel piece per available throat instead of serializing all lanes behind
+// a shared entry lock. Keep a guided path through each mechanism.
+function loadWide(s){
+ const p=s.power,n=p.lanes.length
+ const seats=s.hopper.poses().filter(q=>q.ball?.held&&!q.ball.feeding)
+ const first=p.nextLane%n
+ p.feedTarget=p.lanes[first][0]
+ for(let offset=0;offset<n;offset++){
+  const i=(first+offset)%n,lane=p.lanes[i],from=lane[0]
+  const queued=p.feeds.filter(g=>g.lane===i)
+  if(queued.length>=2||queued.some(g=>g.i===0||distance(g.rawPose??g.b.feedPose,from)<.159))continue
+  let seat=null,best=Infinity
+  for(const q of seats){
+   if(q.ball.feeding)continue
+   const dx=from.x-q.x,dy=from.y-q.y,dz=from.z-q.z
+   // Prefer the floor of this strip. A mostly empty neighboring strip can
+   // still pull from the rest of the hopper without copying or teleporting fuel.
+   const cost=dx*dx+1.5*dy*dy+3.2*dz*dz
+   if(cost>=best)continue
+   if(p.feeds.some(g=>g.i===0&&distance(q,g.b.feedPose)<.141))continue
+   best=cost;seat=q
+  }
+  if(!seat)continue
+  const b=seat.ball,start={x:seat.x,y:seat.y,z:seat.z}
+  b.feeding=true;b.feedPose=start
+  p.feeds.push({b,lane:i,points:[start,...lane],i:0,t:0,crowded:false})
+  p.nextLane=(i+1)%n
+ }
+}
+
 export function feedShot(s,input,dt,floor,goal,hub){
  const p=s.power
  const laneIndex=(p.nextLane%p.lanes.length)
@@ -84,7 +116,8 @@ export function feedShot(s,input,dt,floor,goal,hub){
  // loading from the hopper at a time, with spaced pieces already in the lanes.
  const entryOpen=!p.feeds.some(g=>g.i===0||
   (g.lane===laneIndex&&distance(g.b.feedPose??g.points[0],from)<.16))
- if(input.fire&&s.loaded>p.feeds.length&&p.feeds.length<Math.min(7,p.lanes.length*2+1)&&
+ if(input.fire&&p.wide&&s.spin>.76&&p.speeds.feed>.25)loadWide(s)
+ if(!p.wide&&input.fire&&s.loaded>p.feeds.length&&p.feeds.length<Math.min(7,p.lanes.length*2+1)&&
     s.spin>.80&&p.speeds.feed>.25&&entryOpen){
   p.feedTarget=from
   const seats=s.hopper.poses().filter(q=>q.ball?.held&&!q.ball.feeding)
@@ -124,7 +157,8 @@ export function feedShot(s,input,dt,floor,goal,hub){
    const reaction=b.hopperReaction??0
    const oldI=guide.i,oldT=guide.t
    const transitSpeed=Math.max(p.lanes.length>1?10.8:6.9,p.profile.bps/Math.max(1,p.lanes.length)*.38)
-   let budget=dt*(pushing?Math.max(.48,2.0/(1+reaction*.045)):transitSpeed)*p.speeds.feed
+   const widePickup=p.wide&&guide.i===0
+   let budget=dt*(widePickup?Math.max(2.5,7.4/(1+reaction*.022)):pushing?Math.max(.48,2.0/(1+reaction*.045)):transitSpeed)*p.speeds.feed
    while(guide.i<points.length-1){
     const a=points[guide.i],c=points[guide.i+1],span=Math.max(distance(a,c),.00001)
     const left=span*(1-guide.t)
@@ -155,7 +189,7 @@ export function feedShot(s,input,dt,floor,goal,hub){
  const wanted=Math.min(s.loaded,clusterSize(p.profile,p.packet))
  p.packetWait??=s.time
  // If the next lane is starved, clear this one rather than stalling the feed.
- const wait=Math.min(.20,Math.max(.085,wanted/p.profile.bps))
+ const wait=p.wide?Math.min(.20,.075+wanted/p.profile.bps):Math.min(.20,Math.max(.085,wanted/p.profile.bps))
  if(ready.length<wanted&&s.time-p.packetWait<wait)return
  const count=Math.min(wanted,ready.length)
  for(const {guide,muzzle} of ready.slice(0,count)){
@@ -171,6 +205,7 @@ export function feedShot(s,input,dt,floor,goal,hub){
  // Meter pieces, not packets, so group size doesn't raise the target BPS.
  const gap=[.86,1.13,.91,1.15,.95][p.packet++%5]
  const nominal=count*gap/p.profile.bps
- p.nextShot=Math.max(p.nextShot+nominal,s.time-Math.min(.069,nominal*.75))
+ p.nextShot=p.wide?Math.max(p.nextShot,s.time-dt+1e-7)+nominal:
+  Math.max(p.nextShot+nominal,s.time-Math.min(.069,nominal*.75))
  p.packetWait=null
 }

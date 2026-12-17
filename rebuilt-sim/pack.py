@@ -12,6 +12,6 @@ for(const [file,src] of Object.entries(__MODS__)){
 }
 await import(urls['main.js'])
 """.replace('__ASSETS__',json.dumps({p.name:('data:image/webp;base64,' if p.suffix=='.webp' else '')+data(p) for p in Path('.').glob('*') if p.suffix in ['.glb','.webp']})).replace('__FLEET__',Path('fleet.json').read_text()).replace('__MODS__',json.dumps({m+'.js':Path(m+'.js').read_text() for m in mods}).replace('</','<\\/'))
-html=Path('index.html').read_text().replace('<link rel="stylesheet" href="style.css?v=physics2">','<style>'+css+'</style>').replace('<script type="module" src="main.js?v=physics6"></script>','<script type="module">'+js+'</script>')
+html=Path('index.html').read_text().replace('<link rel="stylesheet" href="style.css?v=physics2">','<style>'+css+'</style>').replace('<script type="module" src="main.js?v=physics7"></script>','<script type="module">'+js+'</script>')
 dest=Path('../shared/downloads');dest.mkdir(parents=True,exist_ok=True)
 (dest/'Rebuilt-Sim.html').write_text(html+'<!--'+''.join(p.read_text() for p in Path('.').glob('LICENSE*'))+'-->')

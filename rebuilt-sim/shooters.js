@@ -166,9 +166,11 @@ export function alignedForShot(s,input,lane,hub,muzzle){
 
 // A physically wide exit can pass several balls at once, but a single
 // turret still only passes one. Vary packet size and spacing independently.
+export const isWideShooter=profile=>profile.muzzles.length>1&&!profile.type.includes("turret")
 export function clusterSize(profile,index){
     const n=profile.muzzles.length
-    return n===1?1:Math.min(n,[2,n,1,2,n,n-1,2][index%7])
+    if(isWideShooter(profile))return index%4===1?Math.max(2,n-1):n
+    return n===1?1:[2,2,1,2,2,1,2][index%7]
 }
 export function shotTexture(index,lane,profile){
     let n=(Math.imul(index+1,0x45d9f3b)^Math.imul(lane+1,0x119de1f3))>>>0
