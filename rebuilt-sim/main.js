@@ -1,17 +1,17 @@
 import {scoreboard} from './scoreboard.js?v=physics1'
 import {carousel} from './carousel.js'
-import {shooterProfile} from './shooters.js?v=physics4'
-import {overhead} from './lite.js?v=physics4'
+import {shooterProfile,createShooterAim} from './shooters.js?v=physics5'
+import {overhead} from './lite.js?v=physics5'
 import * as T from './three.module.js'
 import {RoomEnvironment} from './RoomEnvironment.js'
 import {loadRobot,disposeRobot} from './robot.js'
 import {arena} from './arena.js'
 import {drawBay} from './bay.js'
-import {height,step,reset,hub,radius} from './drive.js?v=physics4'
+import {height,step,reset,hub,radius} from './drive.js?v=physics5'
 import R from './rapier.js'
 import {createFieldPhysics} from './field-physics.js'
 import {createDetailedHopper,intakePath} from './detailed-hopper.js?v=physics4'
-import {createPhysicsControls,fieldPoint} from './physics-controls.js?v=physics4'
+import {createPhysicsControls,fieldPoint} from './physics-controls.js?v=physics5'
 import {createHopperFabric,stepHopperFabric} from './hopper-net.js?v=4'
 import {hopperNetRails,hopperNetPose} from './rails.js'
 const $=id=>document.getElementById(id),note=t=>$('note').textContent=t
@@ -183,8 +183,9 @@ function restart(){
  state.physics?.free();state.hopper?.free()
  finished=false;setIntake(false);note('');state=reset()
  if(alliance<0){state.z*=-1;state.yaw=Math.PI}
+ const id=rows[index].id
+ state.shooterAim=createShooterAim(id,bot?.turretPivots?.map(p=>[p.x,p.y,p.z]))
  if(playing&&physicsMode!=='classic'){
-  const id=rows[index].id
   state.physics=createFieldPhysics()
   state.hopper=createDetailedHopper(R,id,{foam:physicsMode==='detailed',solverIterations:physicsMode==='detailed'?12:8})
   state.hopper.intakePath=intakePath(id)
@@ -209,7 +210,7 @@ $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exi
 function modal(settings){
  clear()
  $('content').innerHTML=settings?'<h2>Settings</h2><label>Match style<select id="presentation"><option value="clean">Clean</option><option value="event">Event</option></select></label><label>Practice clock<select id="duration"><option value="free">Free practice</option><option value="timed">2:40 countdown</option></select></label><label>Alliance<select id="side"><option value="1">Blue</option><option value="-1">Red</option></select></label><label>Simulation physics<select id="physics"><option value="gameplay">Gameplay</option><option value="detailed">Detailed contacts</option><option value="classic">Classic (lighter)</option></select></label><small id="restartNotice">Changing physics, clock or alliance restarts practice.</small><label>Camera<select id="view"><option>Chase</option><option>Driver</option><option>Overhead</option><option>Broadcast</option><option>Close chase</option></select></label><label>Rotate garage robots<input id="spin" type="checkbox"></label><label>Graphics<select id="quality"><option value=".6">Low</option><option value=".8">Balanced</option><option value="1">High</option></select></label><label>Top speed<input type="range" min="2" max="6" step=".1" id="speed"><output id="units"></output></label><label>Automatic human player tosses<input id="feeder" type="checkbox"></label><label>Auto aim at alliance hub<input id="assist" type="checkbox"></label>':
- '<h2>Driver controls</h2><p>Collect yellow fuel with the front intake and shoot into your alliance hub. Each hub counts its own fuel. Options lets you switch sides, choose a camera or start a timed run. REC saves field video without the controls.</p><p><b>WASD / left stick</b> · Drive<br><b>Q and E / right stick</b> · Rotate<br><b>Shift / left trigger</b> · Toggle intake<br><b>Space / right trigger</b> · Hold to shoot<br><b>C / Y</b> · Cycle camera<br><b>R</b> · Reset run &nbsp; <b>Esc</b> · Pause</p><p>Chase and Close chase use robot-relative steering. Other cameras use screen-relative steering. Auto aim controls shot direction. Without it, face your alliance hub before firing.</p><p>The human player aims at your alliance hub automatically until the rack empties. You can disable this in Options. On touchscreens, use the left pad to drive and tap Intake to deploy or stow it, and hold the other buttons to turn or shoot.</p>'
+ '<h2>Driver controls</h2><p>Collect yellow fuel with the front intake and shoot into your alliance hub. Each hub counts its own fuel. Options lets you switch sides, choose a camera or start a timed run. REC saves field video without the controls.</p><p><b>WASD / left stick</b> · Drive<br><b>Q and E / right stick</b> · Rotate<br><b>Shift / left trigger</b> · Toggle intake<br><b>Space / right trigger</b> · Hold to shoot<br><b>C / Y</b> · Cycle camera<br><b>R</b> · Reset run &nbsp; <b>Esc</b> · Pause</p><p>Chase and Close chase use robot-relative steering. Other cameras use screen-relative steering. With Auto aim on, turrets track the hub and fixed shooters turn the robot while you hold Shoot. With it off, point the shooter itself at the hub before firing.</p><p>The human player aims at your alliance hub automatically until the rack empties. You can disable this in Options. On touchscreens, use the left pad to drive and tap Intake to deploy or stow it, and hold the other buttons to turn or shoot.</p>'
  if(settings){
   $('presentation').value=clean?'clean':'event'
   $('presentation').onchange=e=>{
@@ -314,10 +315,10 @@ function practice(dt){
   const n=t.node.name
   clock[n]=(clock[n]||0)+dt*(/intake|kicker/i.test(n)?26*(s.power?.speeds.intake??Number(input.intake)):30*s.spin)
  }
- let aim=assist?Math.atan2(-s.x, s.z-alliance*hub)-s.yaw:0
+ const aims=s.shooterAim?.angles.map(angle=>-angle)
  const id=rows[index].id
  if(!s.hopper&&hopperNetRails[id])stepHopperFabric(fabric,hopperNetPose(id,s.deploy),s.loaded>=7?[{x:.31,z:0,pressure:(s.loaded-6)*.08}]:[],dt)
- bot.apply({deploy:s.deploy,secondaryDeploy:s.deploy,hopper:s.deploy,spin:s.spin,aim:-aim,clock,netFabric:s.hopper?.fabric??fabric})
+ bot.apply({deploy:s.deploy,secondaryDeploy:s.deploy,hopper:s.deploy,spin:s.spin,aim:0,aims,clock,netFabric:s.hopper?.fabric??fabric})
  let j=0,k=1
  shadows.setMatrixAt(0,matrix.makeScale(1.6,1,1.6).setPosition(s.x,y+.012,s.z))
  for(const b of s.balls){
@@ -368,11 +369,11 @@ function practice(dt){
  scores.update(s,timed)
  const recent=s.power?.shotTimes.filter(t=>s.time-t<=1.25)??[]
  const pace=recent.length>=3?'  ·  '+((recent.length-1)/(recent.at(-1)-recent[0])).toFixed(1)+' BPS':''
- $('readout').textContent=(lite?'2D':viewNames[camera])+'  ·  '+(alliance>0?'Blue':'Red')+' '+bot.row.id+'  ·  '+Math.hypot(s.vx,s.vz).toFixed(1)+' m/s   ·   '+(input.fire?'Shooting':input.intake?'Intake':assist?'Auto aim':'Manual aim')+pace
+ $('readout').textContent=(lite?'2D':viewNames[camera])+'  ·  '+(alliance>0?'Blue':'Red')+' '+bot.row.id+'  ·  '+Math.hypot(s.vx,s.vz).toFixed(1)+' m/s   ·   '+(input.fire?(assist&&s.shooterAim?.error>.065?'Lining up':'Shooting'):input.intake?'Intake':assist?'Auto aim':'Manual aim')+pace
 }
 if(params.has('verify'))window.rebuiltTest={
  snapshot:()=>({team:bot?.row.id,playing,profile:physicsMode,ready:!$('start').disabled,time:state.time,loaded:state.loaded,score:state.score,
-   active:Boolean(state.physics),intakeOn,deploy:state.deploy,poses:state.hopper?.poses().length??0}),
+   active:Boolean(state.physics),yaw:state.yaw,aimAngles:state.shooterAim?.angles,aimPivots:state.shooterAim?.mount,redScore:state.redScore,intakeOn,deploy:state.deploy,poses:state.hopper?.poses().length??0}),
  tick:(input,n)=>{for(let i=0;i<n;i++)step(state,{forward:0,right:0,turn:0,speed,reach:1,aim:true,alliance,side:bot.row.id==='5000',...input},1/120);return window.rebuiltTest.snapshot()}
 }
 function tick(now){

@@ -62,3 +62,7 @@ The competition arena combines the FE-2026 CAD with custom carpet, nets, stands 
 ## Tests
 
 Node 24 can run `node verify.mjs` for assembly tests and `node test-drive.mjs` for baseline pickup, scoring and driving checks. Run `node test-field-physics.mjs`, `node test-detailed-hopper.mjs` and `node test-physics-port.mjs` for the new engine and fleet checks. `node test-full-hopper.mjs` checks that packed hoppers feed and empty when open and closed. The viewer uses Three.js, Meshoptimizer and a DejaVu Sans subset. See included license files. The supplied robot assets retain their original ownership.
+
+With Auto aim enabled, fixed-axis shooters rotate the chassis while the driver holds Shoot; turret robots aim each turret independently. Fuel leaves along the CAD outlet axis, including Limestone's rear-facing wide shooter. Disable Auto aim to fire in the robot's current shooter direction. In the 2D view, amber markers show the shooter directions and the white arrow still marks the drivetrain front.
+
+Run `node test-hub-alignment.mjs` in this directory to exercise CAD outlet direction and scoring for all twelve robots in all three physics modes.

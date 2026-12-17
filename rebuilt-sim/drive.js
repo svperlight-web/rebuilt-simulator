@@ -1,4 +1,5 @@
-import {motorDrive,mechanismStep,contactCapture,feedShot} from './physics-controls.js?v=physics4'
+import {motorDrive,mechanismStep,contactCapture,feedShot,fieldPoint} from './physics-controls.js?v=physics5'
+import {updateShooterAim,aimedMuzzle,launchVector,alignedForShot,createShooterAim} from './shooters.js?v=physics5'
 export const width=4.1,length=8.25,hub=3.645,goal=1.83,radius=.075
 const clamp=(a,l,h)=>Math.min(h,Math.max(l,a))
 export function reset(){
@@ -50,12 +51,14 @@ function block(o,r){
  }
 }
 export function step(s,input,dt){
- const {forward,right,turn,intake,fire,speed,relative,reach,aim}=input
+ const {forward,right,intake,fire,speed,relative,reach}=input
  const a=relative?s.yaw:0,scale=speed/Math.max(1,Math.hypot(forward,right))
  const goalX=(forward*Math.sin(a)+right*Math.cos(a))*scale
  const goalZ=(-forward*Math.cos(a)+right*Math.sin(a))*scale
  const physical=Boolean(s.physics)
- if(physical)motorDrive(s,input,dt,goalX,goalZ)
+ if(!s.shooterAim)s.shooterAim=createShooterAim(s.power?.id??'6800')
+ const turn=updateShooterAim(s,input,dt,hub)
+ if(physical)motorDrive(s,turn===input.turn?input:{...input,turn},dt,goalX,goalZ)
  else{
   const dx=goalX-s.vx,dz=goalZ-s.vz,f=Math.min(1,dt*11/Math.max(.001,Math.hypot(dx,dz)))
   s.vx+=dx*f;s.vz+=dz*f
@@ -71,11 +74,15 @@ export function step(s,input,dt){
  else s.spin=clamp(s.spin+(fire?1:-1)*dt*2,0,1)
  const fx=Math.sin(s.yaw),fz=-Math.cos(s.yaw)
  if(!physical&&fire&&s.loaded&&s.wait<=0&&s.spin>.65){
-  const x=-s.x,z=(input.alliance??1)*hub-s.z,d=Math.hypot(x,z),t=.72+d*.045
-  const b=s.balls.find(b=>b.held)
-  Object.assign(b,{held:false,shot:true,x:s.x,z:s.z,y:.61+height(s.x,s.z),vx:(aim?x:d*fx)/t,vz:(aim?z:d*fz)/t})
-  b.vy=(goal-b.y)/t+4.905*t
-  s.loaded--;s.wait=.18
+  const {profile}=s.shooterAim
+  const lane=(s.classicLane??0)%profile.muzzles.length
+  const [x,y,z]=profile.muzzles[lane]
+  const muzzle=fieldPoint(s,aimedMuzzle(s.shooterAim,lane,{x,y,z}),height(s.x,s.z))
+  if(alignedForShot(s,input,lane,hub,muzzle)){
+   const b=s.balls.find(b=>b.held)
+   Object.assign(b,muzzle,launchVector(s,input,lane,muzzle,profile,goal,hub),{held:false,shot:true})
+   s.classicLane=lane+1;s.loaded--;s.wait=.18
+  }
  }
  const side=input.alliance??1
  if(input.autoToss&&s.time>=s.autoAt&&s.stock[side]){

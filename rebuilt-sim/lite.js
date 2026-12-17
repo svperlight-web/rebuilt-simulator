@@ -1,4 +1,5 @@
-import {hub,width,length,radius} from './drive.js?v=physics4'
+import {hub,width,length,radius} from './drive.js?v=physics5'
+import {aimedMuzzle} from './shooters.js?v=physics5'
 
 // Draw the same simulation without requiring GPU acceleration.
 export function overhead(canvas,s,id,clean){
@@ -40,7 +41,22 @@ export function overhead(canvas,s,id,clean){
  }
  box(0,0,.88,.88,'#dfeaf3');box(0,0,.79,.79,'#152638')
  c.fillStyle='#fff';c.beginPath();c.moveTo(0,-.39);c.lineTo(.18,-.17);c.lineTo(-.18,-.17);c.fill()
- c.font='bold .21px Arial';c.textAlign='center';c.fillText(id,0,.12);c.restore()
+ c.font='bold .21px Arial';c.textAlign='center';c.fillText(id,0,.12)
+ // The white arrow is the drivetrain front; amber marks actual shot axes.
+ const aim=s.shooterAim
+ if(aim){
+  const [fx,,fz]=aim.profile.forward
+  c.strokeStyle='#ffb84b';c.lineWidth=.032;c.lineCap='round'
+  aim.profile.muzzles.forEach(([x,y,z],lane)=>{
+   const m=aimedMuzzle(aim,lane,{x,y,z})
+   const a=Math.atan2(fz,fx)+(aim.angles[lane]??0)
+   const dx=Math.sin(a),dy=-Math.cos(a),xx=m.z+dx*.24,yy=-m.x+dy*.24
+   c.beginPath();c.moveTo(m.z,-m.x);c.lineTo(xx,yy)
+   c.moveTo(xx-dx*.065-dy*.036,yy-dy*.065+dx*.036);c.lineTo(xx,yy)
+   c.lineTo(xx-dx*.065+dy*.036,yy-dy*.065-dx*.036);c.stroke()
+  })
+ }
+ c.restore()
  for(const b of s.balls)if(!b.held){
   disc(b.x,b.z,radius+.02,'#121a22')
   disc(b.x,b.z,Math.max(2/scale,radius)+(b.shot?.035:0),b.shot?'#ff9039':'#ffdc36')

@@ -2,7 +2,7 @@
 // Local robot +X is forward and +Z is right. Field forward at yaw 0 is -Z.
 import {createMechanismPhysics,drivetrainForce} from './mechanism-physics.js'
 import {rollerContact} from './contact-transport.js'
-import {shooterProfile,fuelChannel} from './shooters.js?v=physics4'
+import {shooterProfile,fuelChannel,aimedMuzzle,launchVector,alignedForShot} from './shooters.js?v=physics5'
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
 const asPoint=([x,y,z])=>({x,y,z})
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
@@ -132,22 +132,24 @@ export function feedShot(s,input,dt,floor,goal,hub){
     guide.i++;guide.t=0;budget-=left
    }
    let pose=guide.i===points.length-1?points.at(-1):lerp(points[guide.i],points[guide.i+1],guide.t)
-   if(p.feeds.slice(0,i).some(g=>g.lane===guide.lane&&distance(g.b.feedPose,pose)<.146)){
+   if(p.feeds.slice(0,i).some(g=>g.lane===guide.lane&&distance(g.rawPose??g.b.feedPose,pose)<.146)){
     guide.i=oldI;guide.t=oldT
-   }else b.feedPose=pose
+   }else{
+    guide.rawPose=pose
+    if(guide.i>=points.length-2){
+     const end=aimedMuzzle(s.shooterAim,guide.lane,points.at(-1))
+     b.feedPose=guide.i===points.length-1?end:lerp(points.at(-2),end,guide.t)
+    }else b.feedPose=pose
+   }
   }
   if(guide.i!==points.length-1||!input.fire||s.spin<.79||released||s.time+1e-8<p.nextShot)continue
-  const muzzle=fieldPoint(s,b.feedPose,floor)
-  // Aim neighbouring outlets into nearby parts of the opening instead of
-  // converging every piece onto one point in the air.
-  const spreadX=clamp(b.feedPose.z*.79,-.26,.26)
-  const tx=spreadX-muzzle.x,tz=(input.alliance??1)*hub-muzzle.z,d=Math.hypot(tx,tz)
-  const t=.72+d*.045,ratio=p.detailed?clamp(1+(s.spin-1)*.40,.97,1.008):1
-  const variance=p.detailed?Math.sin((p.shots+1)*2.391)*.045:0
-  Object.assign(b,muzzle,{held:false,feeding:false,feedPose:null,shot:true,
-   hopperReaction:0,vx:((input.aim?tx:d*Math.sin(s.yaw))/t+variance)*ratio,
-   vz:(input.aim?tz:-d*Math.cos(s.yaw))/t*ratio,
-   vy:((goal-muzzle.y)/t+4.905*t)*ratio})
+  const outlet=aimedMuzzle(s.shooterAim,guide.lane,points.at(-1))
+  const muzzle=fieldPoint(s,outlet,floor)
+  if(!alignedForShot(s,input,guide.lane,hub,muzzle))continue
+  const ratio=p.detailed?clamp(1+(s.spin-1)*.40,.989,1.004):1
+  const variance=p.detailed?Math.sin((p.shots+1)*2.391)*.033:0
+  Object.assign(b,muzzle,launchVector(s,input,guide.lane,muzzle,p.profile,goal,hub,ratio,variance),
+   {held:false,feeding:false,feedPose:null,shot:true,hopperReaction:0})
   s.loaded--;p.motor.shot();p.feeds.splice(i--,1);released=true
   p.shots++;p.shotTimes.push(s.time)
   if(p.shotTimes.length>128)p.shotTimes.shift()
