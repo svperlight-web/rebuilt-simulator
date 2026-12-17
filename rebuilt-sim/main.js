@@ -1,17 +1,17 @@
 import {scoreboard} from './scoreboard.js?v=physics1'
 import {carousel} from './carousel.js'
-import {shooterProfile,createShooterAim} from './shooters.js?v=physics5'
-import {overhead} from './lite.js?v=physics5'
+import {shooterProfile,createShooterAim} from './shooters.js?v=physics6'
+import {overhead} from './lite.js?v=physics6'
 import * as T from './three.module.js'
 import {RoomEnvironment} from './RoomEnvironment.js'
 import {loadRobot,disposeRobot} from './robot.js'
 import {arena} from './arena.js'
 import {drawBay} from './bay.js'
-import {height,step,reset,hub,radius} from './drive.js?v=physics5'
+import {height,step,reset,hub,radius} from './drive.js?v=physics6'
 import R from './rapier.js'
 import {createFieldPhysics} from './field-physics.js'
 import {createDetailedHopper,intakePath} from './detailed-hopper.js?v=physics4'
-import {createPhysicsControls,fieldPoint} from './physics-controls.js?v=physics5'
+import {createPhysicsControls,fieldPoint} from './physics-controls.js?v=physics6'
 import {createHopperFabric,stepHopperFabric} from './hopper-net.js?v=4'
 import {hopperNetRails,hopperNetPose} from './rails.js'
 const $=id=>document.getElementById(id),note=t=>$('note').textContent=t
@@ -368,11 +368,11 @@ function practice(dt){
  }
  scores.update(s,timed)
  const recent=s.power?.shotTimes.filter(t=>s.time-t<=1.25)??[]
- const pace=recent.length>=3?'  ·  '+((recent.length-1)/(recent.at(-1)-recent[0])).toFixed(1)+' BPS':''
+ const pace=recent.length>=3&&recent.at(-1)-recent[0]>.15?'  ·  '+((recent.length-1)/(recent.at(-1)-recent[0])).toFixed(1)+' BPS':''
  $('readout').textContent=(lite?'2D':viewNames[camera])+'  ·  '+(alliance>0?'Blue':'Red')+' '+bot.row.id+'  ·  '+Math.hypot(s.vx,s.vz).toFixed(1)+' m/s   ·   '+(input.fire?(assist&&s.shooterAim?.error>.065?'Lining up':'Shooting'):input.intake?'Intake':assist?'Auto aim':'Manual aim')+pace
 }
 if(params.has('verify'))window.rebuiltTest={
- snapshot:()=>({team:bot?.row.id,playing,profile:physicsMode,ready:!$('start').disabled,time:state.time,loaded:state.loaded,score:state.score,
+ snapshot:()=>({shotTimes:state.power?.shotTimes.slice()??[],team:bot?.row.id,playing,profile:physicsMode,ready:!$('start').disabled,time:state.time,loaded:state.loaded,score:state.score,
    active:Boolean(state.physics),yaw:state.yaw,aimAngles:state.shooterAim?.angles,aimPivots:state.shooterAim?.mount,redScore:state.redScore,intakeOn,deploy:state.deploy,poses:state.hopper?.poses().length??0}),
  tick:(input,n)=>{for(let i=0;i<n;i++)step(state,{forward:0,right:0,turn:0,speed,reach:1,aim:true,alliance,side:bot.row.id==='5000',...input},1/120);return window.rebuiltTest.snapshot()}
 }

@@ -1,5 +1,5 @@
-import {motorDrive,mechanismStep,contactCapture,feedShot,fieldPoint} from './physics-controls.js?v=physics5'
-import {updateShooterAim,aimedMuzzle,launchVector,alignedForShot,createShooterAim} from './shooters.js?v=physics5'
+import {motorDrive,mechanismStep,contactCapture,feedShot,fieldPoint} from './physics-controls.js?v=physics6'
+import {updateShooterAim,aimedMuzzle,launchVector,alignedForShot,createShooterAim,clusterSize,shotTexture} from './shooters.js?v=physics6'
 export const width=4.1,length=8.25,hub=3.645,goal=1.83,radius=.075
 const clamp=(a,l,h)=>Math.min(h,Math.max(l,a))
 export function reset(){
@@ -75,13 +75,26 @@ export function step(s,input,dt){
  const fx=Math.sin(s.yaw),fz=-Math.cos(s.yaw)
  if(!physical&&fire&&s.loaded&&s.wait<=0&&s.spin>.65){
   const {profile}=s.shooterAim
-  const lane=(s.classicLane??0)%profile.muzzles.length
-  const [x,y,z]=profile.muzzles[lane]
-  const muzzle=fieldPoint(s,aimedMuzzle(s.shooterAim,lane,{x,y,z}),height(s.x,s.z))
-  if(alignedForShot(s,input,lane,hub,muzzle)){
+  const packet=s.classicPacket??0
+  const size=Math.min(s.loaded,clusterSize(profile,packet))
+  const outlets=[]
+  for(let i=0;i<profile.muzzles.length&&outlets.length<size;i++){
+   const lane=((s.classicLane??0)+i)%profile.muzzles.length
+   const [x,y,z]=profile.muzzles[lane]
+   const muzzle=fieldPoint(s,aimedMuzzle(s.shooterAim,lane,{x,y,z}),height(s.x,s.z))
+   if(alignedForShot(s,input,lane,hub,muzzle)&&!outlets.some(o=>Math.hypot(o.muzzle.x-muzzle.x,o.muzzle.z-muzzle.z)<.1495))
+    outlets.push({lane,muzzle})
+  }
+  for(const {lane,muzzle} of outlets){
    const b=s.balls.find(b=>b.held)
-   Object.assign(b,muzzle,launchVector(s,input,lane,muzzle,profile,goal,hub),{held:false,shot:true})
-   s.classicLane=lane+1;s.loaded--;s.wait=.18
+   const q=shotTexture(s.classicShots??0,lane,profile)
+   Object.assign(b,muzzle,launchVector(s,input,lane,muzzle,profile,goal,hub,q.speed,q.side,q.arc),{held:false,shot:true})
+   s.classicShots=(s.classicShots??0)+1
+   s.classicLane=lane+1;s.loaded--
+  }
+  if(outlets.length){
+   s.classicPacket=packet+1
+   s.wait=outlets.length*[.89,1.13,.94,1.04][packet%4]/Math.min(16,profile.bps)
   }
  }
  const side=input.alliance??1

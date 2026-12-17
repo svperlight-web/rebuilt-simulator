@@ -66,3 +66,5 @@ Node 24 can run `node verify.mjs` for assembly tests and `node test-drive.mjs` f
 With Auto aim enabled, fixed-axis shooters rotate the chassis while the driver holds Shoot; turret robots aim each turret independently. Fuel leaves along the CAD outlet axis, including Limestone's rear-facing wide shooter. Disable Auto aim to fire in the robot's current shooter direction. In the 2D view, amber markers show the shooter directions and the white arrow still marks the drivetrain front.
 
 Run `node test-hub-alignment.mjs` in this directory to exercise CAD outlet direction and scoring for all twelve robots in all three physics modes.
+
+Wide shooters release irregular groups from different outlets, with mild per-ball changes in arc and direction. Single-outlet robots still fire one ball at a time. Grouped release meters individual pieces against the same estimated burst BPS targets.

@@ -1,5 +1,5 @@
-import {hub,width,length,radius} from './drive.js?v=physics5'
-import {aimedMuzzle} from './shooters.js?v=physics5'
+import {hub,width,length,radius} from './drive.js?v=physics6'
+import {aimedMuzzle} from './shooters.js?v=physics6'
 
 // Draw the same simulation without requiring GPU acceleration.
 export function overhead(canvas,s,id,clean){

@@ -34,17 +34,13 @@ for(const mode of ['classic','gameplay','detailed'])for(const id of ids)for(cons
   }
  }
  for(let i=0;i<850;i++){
-  const prev=s.loaded
+  const prev=s.loaded, held=s.physics?null:s.balls.filter(b=>b.held)
   step(s,{...input,alliance},dt)
   if(s.loaded<prev){
-   exits++
-   const b=fresh[0]??s.balls.filter(b=>b.shot&&!b.transit)
-    .reduce((best,b)=>{
-     const dist=Math.hypot(b.x-s.x,b.z-s.z)
-     return !best||dist<best.dist?{b,dist}:best
-    },null)?.b
-   assert(b,label)
-   assert(profile.muzzles.some(([x,y,z],lane)=>{
+   exits+=prev-s.loaded
+   const released=s.physics?fresh:held.filter(b=>!b.held)
+   assert.equal(released.length,prev-s.loaded,label)
+   for(const b of released)assert(profile.muzzles.some(([x,y,z],lane)=>{
     const m=fieldPoint(s,aimedMuzzle(s.shooterAim,lane,{x,y,z}),0)
     const w=s.yaw+(s.shooterAim.angles[lane]??0)+Math.atan2(profile.forward[2],profile.forward[0])
     const angle=Math.atan2(b.vx,-b.vz)-w

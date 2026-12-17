@@ -2,7 +2,7 @@
 // release targets across the whole mechanism.
 const profiles={
     '581':  ['Drum',           14, .42, -.260,.559,-.010,    [-.16,0,.16]],
-    '1114': ['Wide drum',      21, .44, -.194,.746,-.0059,   [-.1416,0,.1416]],
+    '1114': ['Wide drum',      21, .44, -.194,.746,-.0059,   [-.154,0,.154]],
     '1425': ['Drum',           12, .45, -.204,.559,-.010,    [-.14,.14]],
     '1678': ['Wide dumper',    26, .44, -.361,.613,.00672,   [-.2016,0,.2016]],
     '1690': ['Single turret',  13, .79, -.008,.632,-.130, [0]],
@@ -142,14 +142,14 @@ export function aimedMuzzle(aim,lane,pose){
     const [x,y,z]=rotate([pose.x,pose.y,pose.z],aim.mount[lane],aim.angles[lane])
     return {x,y,z}
 }
-export function launchVector(s,input,lane,muzzle,profile,goal,hub,ratio=1,variation=0){
+export function launchVector(s,input,lane,muzzle,profile,goal,hub,ratio=1,variation=0,arc=0){
     const x=-muzzle.x,z=(input.alliance??1)*hub-muzzle.z
     const [fx,,fz]=profile.forward
     const yaw=s.yaw+(s.shooterAim?.angles[lane]??0)+heading([fx,0,fz])
     const dx=Math.sin(yaw),dz=-Math.cos(yaw)
     // Set range along the mechanism's axis, never steer the ball sideways.
     const distance=Math.max(.6,input.aim?x*dx+z*dz:Math.hypot(x,z))
-    const t=.72+distance*.045
+    const t=.72+distance*.045+arc
     return {vx:(distance*dx/t-dz*variation)*ratio,vz:(distance*dz/t+dx*variation)*ratio,
         vy:((goal-muzzle.y)/t+4.905*t)*ratio}
 }
@@ -162,4 +162,19 @@ export function alignedForShot(s,input,lane,hub,muzzle){
     const dist=Math.hypot(muzzle.x,goalZ-muzzle.z)
     // Preserve lane spacing for wide dumps by reserving room in the opening.
     return error<Math.min(.09,.125/Math.max(.75,dist))
+}
+
+// A physically wide exit can pass several balls at once, but a single
+// turret still only passes one. Vary packet size and spacing independently.
+export function clusterSize(profile,index){
+    const n=profile.muzzles.length
+    return n===1?1:Math.min(n,[2,n,1,2,n,n-1,2][index%7])
+}
+export function shotTexture(index,lane,profile){
+    let n=(Math.imul(index+1,0x45d9f3b)^Math.imul(lane+1,0x119de1f3))>>>0
+    const random=()=>{n^=n<<13;n^=n>>>17;n^=n<<5;return (n>>>0)/4294967296}
+    const wide=profile.muzzles.length>1
+    return {speed:1+(random()-.5)*(wide?.027:.019),
+        side:(random()-.5)*(wide?.17:.13),
+        arc:(random()-.5)*(wide?.056:.034)}
 }
