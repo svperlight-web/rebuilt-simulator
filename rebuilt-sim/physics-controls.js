@@ -2,7 +2,7 @@
 // Local robot +X is forward and +Z is right. Field forward at yaw 0 is -Z.
 import {createMechanismPhysics,drivetrainForce} from './mechanism-physics.js'
 import {rollerContact} from './contact-transport.js'
-import {shooterProfile,fuelChannel} from './shooters.js'
+import {shooterProfile,fuelChannel} from './shooters.js?v=physics4'
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
 const asPoint=([x,y,z])=>({x,y,z})
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
@@ -15,7 +15,7 @@ export function createPhysicsControls(id='6800',mode='detailed'){
  const motor=createMechanismPhysics(),detailed=mode==='detailed'
  const profile=shooterProfile(id),lanes=profile.muzzles.map(p=>fuelChannel(id,p).map(asPoint))
  const mass=49.4
- return {motor,detailed,id,profile,lanes,wheels:[0,0,0,0],lastLoad:0,blocked:0,feed:null,nextLane:0,feedBlocked:0,jamTime:0,feedTarget:null,shots:0,
+ return {motor,detailed,id,profile,lanes,wheels:[0,0,0,0],lastLoad:0,blocked:0,feeds:[],nextShot:0,shotTimes:[],nextLane:0,feedBlocked:0,jamTime:0,feedTarget:null,shots:0,
   speeds:{intake:0,feed:0,shoot:0},intakeTargets:new Set(),mass}
 }
 export function motorDrive(s,input,dt,dx,dz){
@@ -47,9 +47,9 @@ export function mechanismStep(s,input,dt){
  p.blocked=Math.max(0,p.blocked-dt)
  p.feedBlocked=Math.max(0,p.feedBlocked-dt)
  p.speeds=p.motor.step({dt,intake:input.intake,feed:input.fire,shoot:input.fire,
-  intakeLoad:.04+(p.blocked?.53:0),feedLoad:s.loaded*.002+(p.feed?.11:0)+(p.feedBlocked?.52:0)+Math.min(.42,(p.feed?.b.hopperReaction??0)/38),
-  shootLoad:p.feed?.025:0,detailed:p.detailed,downpour:p.id==='6800'})
- if(!input.fire){p.jamTime=0;p.feedTarget=null}
+  intakeLoad:.04+(p.blocked?.53:0),feedLoad:s.loaded*.002+Math.min(.18,p.feeds.length*.045)+(p.feedBlocked?.52:0)+Math.min(.42,p.feeds.reduce((sum,g)=>sum+(g.b.hopperReaction??0),0)/38),
+  shootLoad:Math.min(.04,p.feeds.length*.012),detailed:p.detailed,downpour:p.id==='6800'})
+ if(!input.fire){p.jamTime=0;p.feedTarget=null;p.nextShot=0}
  s.spin=p.speeds.shoot
  p.intakeTargets.clear()
 }
@@ -78,9 +78,14 @@ export function contactCapture(s,b,input,dt,local,floor){
 }
 export function feedShot(s,input,dt,floor,goal,hub){
  const p=s.power
- if(!p.feed&&input.fire&&s.loaded&&s.wait<=0&&s.spin>.83&&p.speeds.feed>.25){
-  const lane=p.lanes[p.nextLane%p.lanes.length]
-  const from=lane[0]
+ const laneIndex=(p.nextLane%p.lanes.length)
+ const lane=p.lanes[laneIndex],from=lane[0]
+ // Release timing and transport are independent. Keep at most one piece
+ // loading from the hopper at a time, with spaced pieces already in the lanes.
+ const entryOpen=!p.feeds.some(g=>g.i===0||
+  (g.lane===laneIndex&&distance(g.b.feedPose??g.points[0],from)<.16))
+ if(input.fire&&s.loaded>p.feeds.length&&p.feeds.length<Math.min(7,p.lanes.length*2+1)&&
+    s.spin>.80&&p.speeds.feed>.25&&entryOpen){
   p.feedTarget=from
   const seats=s.hopper.poses().filter(q=>q.ball?.held&&!q.ball.feeding)
   seats.sort((a,b)=>distance(a,from)-distance(b,from))
@@ -105,33 +110,49 @@ export function feedShot(s,input,dt,floor,goal,hub){
   if(seat){
    p.jamTime=0
    const b=seat.ball;b.feeding=true
-   p.feed={b,points:[{x:seat.x,y:seat.y,z:seat.z},...lane],i:0,t:0,crowded:!clear}
+   const start={x:seat.x,y:seat.y,z:seat.z}
+   b.feedPose=start
+   p.feeds.push({b,lane:laneIndex,points:[start,...lane],i:0,t:0,crowded:!clear})
    p.nextLane++
   }
  }
- const guide=p.feed
- if(!guide)return
- const {b,points}=guide
- if(input.fire&&s.spin>.72){
-  const pushing=guide.i===0&&guide.crowded
-  const reaction=b.hopperReaction??0
-  let budget=dt*(pushing?Math.max(.47,1.55/(1+reaction*.06)):4.3+1.6*s.spin)*p.speeds.feed
-  while(guide.i<points.length-1){
-   const a=points[guide.i],c=points[guide.i+1],span=Math.max(distance(a,c),.00001)
-   const left=span*(1-guide.t)
-   if(left>budget){guide.t+=budget/span;break}
-   guide.i++;guide.t=0;budget-=left
+ let released=false
+ for(let i=0;i<p.feeds.length;i++){
+  const guide=p.feeds[i],{b,points}=guide
+  if(input.fire&&s.spin>.72){
+   const pushing=guide.i===0&&guide.crowded
+   const reaction=b.hopperReaction??0
+   const oldI=guide.i,oldT=guide.t
+   const transitSpeed=Math.max(6.9,p.profile.bps/Math.max(1,p.lanes.length)*.38)
+   let budget=dt*(pushing?Math.max(.48,2.0/(1+reaction*.045)):transitSpeed)*p.speeds.feed
+   while(guide.i<points.length-1){
+    const a=points[guide.i],c=points[guide.i+1],span=Math.max(distance(a,c),.00001)
+    const left=span*(1-guide.t)
+    if(left>budget){guide.t+=budget/span;break}
+    guide.i++;guide.t=0;budget-=left
+   }
+   let pose=guide.i===points.length-1?points.at(-1):lerp(points[guide.i],points[guide.i+1],guide.t)
+   if(p.feeds.slice(0,i).some(g=>g.lane===guide.lane&&distance(g.b.feedPose,pose)<.146)){
+    guide.i=oldI;guide.t=oldT
+   }else b.feedPose=pose
   }
+  if(guide.i!==points.length-1||!input.fire||s.spin<.79||released||s.time+1e-8<p.nextShot)continue
+  const muzzle=fieldPoint(s,b.feedPose,floor)
+  // Aim neighbouring outlets into nearby parts of the opening instead of
+  // converging every piece onto one point in the air.
+  const spreadX=clamp(b.feedPose.z*.79,-.26,.26)
+  const tx=spreadX-muzzle.x,tz=(input.alliance??1)*hub-muzzle.z,d=Math.hypot(tx,tz)
+  const t=.72+d*.045,ratio=p.detailed?clamp(1+(s.spin-1)*.40,.97,1.008):1
+  const variance=p.detailed?Math.sin((p.shots+1)*2.391)*.045:0
+  Object.assign(b,muzzle,{held:false,feeding:false,feedPose:null,shot:true,
+   hopperReaction:0,vx:((input.aim?tx:d*Math.sin(s.yaw))/t+variance)*ratio,
+   vz:(input.aim?tz:-d*Math.cos(s.yaw))/t*ratio,
+   vy:((goal-muzzle.y)/t+4.905*t)*ratio})
+  s.loaded--;p.motor.shot();p.feeds.splice(i--,1);released=true
+  p.shots++;p.shotTimes.push(s.time)
+  if(p.shotTimes.length>128)p.shotTimes.shift()
+  // Preserve sub-tick fractions without banking a burst behind a jam.
+  const spread=[.97,1.06,.93,1.04][p.shots%4]
+  p.nextShot=Math.max(p.nextShot,s.time-dt+1e-7)+spread/p.profile.bps
  }
- const atEnd=guide.i===points.length-1
- b.feedPose=atEnd?points.at(-1):lerp(points[guide.i],points[guide.i+1],guide.t)
- if(!atEnd||!input.fire||s.spin<.8)return
- const muzzle=fieldPoint(s,b.feedPose,floor),tx=-muzzle.x,tz=(input.alliance??1)*hub-muzzle.z,d=Math.hypot(tx,tz)
- const t=.72+d*.045,ratio=p.detailed?clamp(s.spin,.84,1.015):1
- const variance=p.detailed?Math.sin(++p.shots*2.391)*.045:0
- Object.assign(b,muzzle,{held:false,feeding:false,feedPose:null,shot:true,
-  hopperReaction:0,vx:((input.aim?tx:d*Math.sin(s.yaw))/t+variance)*ratio,
-  vz:(input.aim?tz:-d*Math.cos(s.yaw))/t*ratio,
-  vy:((goal-muzzle.y)/t+4.905*t)*ratio})
- s.loaded--;s.wait=1/p.profile.bps;p.motor.shot();p.feed=null
 }

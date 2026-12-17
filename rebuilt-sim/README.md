@@ -8,7 +8,7 @@ A single-player browser practice prototype. Serve this folder with a static HTTP
 
 Swipe the carousel, click a card, or press the left and right arrows to select a team. The badges come from the supplied Fuel Lab team sheet. The main 3D preview rotates automatically and pauses during manual inspection. Settings lets you disable rotation, which starts off when reduced motion is requested. The lightweight mode keeps a static main image.
 
-Inspect the intake, then start practice. Hold Shift to deploy the intake and move toward the balls. Hold Space to shoot toward the blue hub. Options lets you switch alliance, select a camera and choose free practice or a 2:40 timed drill. Each hub awards one point to its own side. The timer uses simulation time and freezes when paused. Changing the clock or alliance resets the run. The clock is for practice and does not implement match phases. REC captures silent field video without the overlay on supported browsers. Click it again to save. Team 5000 uses two side intakes. The slider icon opens graphics, speed and aim controls.
+Inspect the intake, then start practice. Tap Shift to deploy the intake and start the rollers; tap it again to stow. Hold Space to shoot toward the blue hub. Options lets you switch alliance, select a camera and choose free practice or a 2:40 timed drill. Each hub awards one point to its own side. The timer uses simulation time and freezes when paused. Changing the clock or alliance resets the run. The clock is for practice and does not implement match phases. REC captures silent field video without the overlay on supported browsers. Click it again to save. Team 5000 uses two side intakes. The slider icon opens graphics, speed and aim controls.
 
 | Action | Keyboard | Standard gamepad |
 |---|---|---|
@@ -37,6 +37,21 @@ the drivetrain response is an approximation, and the internal feeder traversal
 is guided; this is not a full CAD contact model or a hardware-validated simulator.
 Hopper capacity in the new profiles follows the modeled space rather than a
 fixed 12-ball cap. Fuel remains 150 mm in nominal diameter.
+
+## Shot rate calibration
+
+The garage lists each robot’s **burst target**, not a claim about match
+performance. A rolling BPS readout during practice counts balls that actually
+leave the shooter (not scoreboard updates). Feed congestion, spin-up, and
+the end of a load can slow a real run. Simulated unobstructed release cadence
+is checked by `node test-shot-rates.mjs` in Gameplay and Detailed.
+
+Evidence levels differ. **9072 Asura** uses its [team-reported 10 BPS combined rate](https://www.chiefdelphi.com/t/team-9072-tigerbots-2026-cad-and-code-release/521421).
+**5000 Icarus** uses 6 BPS within the [team’s early 4–8 BPS test range](https://www.chiefdelphi.com/t/frc-5000-hammerheads-2026-build-thread-open-alliance/507502/296).
+**6800 Downpour** uses its [14 BPS indexer design target (p. 13)](https://www.chiefdelphi.com/uploads/short-url/aiIYU0Pv6kleLK5yW5mDDAaE2n9.pdf#page=13), not a measured match rate.
+**1690 Kepler** uses a [community-reported reveal count](https://www.chiefdelphi.com/t/orbit-1690-2026-robot-reveal-kepler/515277/19), not an independently timed burst.
+Other targets are provisional tuning estimates. Earlier prototypes and
+different-season builds do not establish a Worlds robot’s shot rate.
 
 ## Scope
 

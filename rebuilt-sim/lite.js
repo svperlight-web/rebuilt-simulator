@@ -1,4 +1,4 @@
-import {hub,width,length,radius} from './drive.js?v=physics3'
+import {hub,width,length,radius} from './drive.js?v=physics4'
 
 // Draw the same simulation without requiring GPU acceleration.
 export function overhead(canvas,s,id,clean){

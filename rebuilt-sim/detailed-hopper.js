@@ -100,21 +100,23 @@ export function createDetailedHopper(R,id,{foam=true,solverIterations=10}={}){
    while(bank+1e-9>=stepTime){
     elapsed+=stepTime;bank-=stepTime
     const intake=bin.pose>.6&&!s.power?.feedTarget?{lift:new Point(...lift),axis:id==='5000'?'z':'x',sign:id==='5000'?-1:1}:null
-    const guide=s.power?.feed
-    for(const b of guides.keys())if(b!==guide?.b)guides.delete(b)
-    let proxy=null
-    if(guide?.b.feedPose){
+    const active=new Set(),proxies=[]
+    for(const guide of s.power?.feeds??[]){
      const b=guide.b,p=b.feedPose
-     proxy=guides.get(b)
+     if(!p)continue
+     active.add(b)
+     let proxy=guides.get(b)
      if(!proxy){proxy={local:new Point(p.x,p.y,p.z)};guides.set(b,proxy)}
      else proxy.local.set(p.x,p.y,p.z)
+     proxies.push({ball:proxy,b})
     }
+    for(const b of guides.keys())if(!active.has(b))guides.delete(b)
     const feeder=s.power?.feedTarget
     const centerX=(bin.min[0]+bin.max[0])*.5
     const drive=feeder?{x:Math.sign(feeder.x-centerX||-1)*1.9,z:Math.sin(elapsed*15)*.85}:intake?{x:-2.8,z:0}:null
     world.step(ordered,{x:-ax,y:-9.81,z:-az},-turn,-turnAcceleration,
-     drive,[],proxy?[{ball:proxy}]:[],intake,elapsed)
-    if(proxy){const r=proxy.foamReaction;guide.b.hopperReaction=r?Math.hypot(r.x,r.y,r.z):0}
+     drive,[],proxies,intake,elapsed)
+    for(const {ball,b} of proxies){const r=ball.foamReaction;b.hopperReaction=r?Math.hypot(r.x,r.y,r.z):0}
    }
   },
   free(){world.free();ordered.length=0;particles.clear();guides.clear()}

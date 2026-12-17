@@ -1,22 +1,22 @@
 import {scoreboard} from './scoreboard.js?v=physics1'
 import {carousel} from './carousel.js'
-import {overhead} from './lite.js?v=physics3'
+import {shooterProfile} from './shooters.js?v=physics4'
+import {overhead} from './lite.js?v=physics4'
 import * as T from './three.module.js'
 import {RoomEnvironment} from './RoomEnvironment.js'
 import {loadRobot,disposeRobot} from './robot.js'
 import {arena} from './arena.js'
 import {drawBay} from './bay.js'
-import {height,step,reset,hub,radius} from './drive.js?v=physics3'
+import {height,step,reset,hub,radius} from './drive.js?v=physics4'
 import R from './rapier.js'
 import {createFieldPhysics} from './field-physics.js'
-import {createDetailedHopper,intakePath} from './detailed-hopper.js?v=physics3'
-import {createPhysicsControls,fieldPoint} from './physics-controls.js?v=physics3'
+import {createDetailedHopper,intakePath} from './detailed-hopper.js?v=physics4'
+import {createPhysicsControls,fieldPoint} from './physics-controls.js?v=physics4'
 import {createHopperFabric,stepHopperFabric} from './hopper-net.js?v=4'
 import {hopperNetRails,hopperNetPose} from './rails.js'
 const $=id=>document.getElementById(id),note=t=>$('note').textContent=t
 const rows=window.fleet||await (await fetch('fleet.json')).json()
 const teams=['Blazing Bulldogs','Simbotics','Error Code Xero','Citrus Circuits','Orbit','Ratchet Rockers','Spartronics','Hammerheads','Mechanical Advantage','Valor','The CREW','TigerBots']
-const shooters=['Drum','Wide hood','Fixed','Wide hood','Turret','Twin turret','Turret','Turret','Wide hood','Roller','Wide hood','Twin turret']
 if(window.assets)T.DefaultLoadingManager.setURLModifier(u=>'data:model/gltf-binary;base64,'+assets[u.split('?')[0].split('/').pop()])
 let canvas=$('stage')
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(40,1,.035,60)
@@ -143,7 +143,9 @@ async function select(i){
  if(bot&&!lite){scene.remove(bot.wrapper);disposeRobot(bot);bot=null}
  renderer?.clear();note('Loading '+row.id+'…')
  $('name').textContent=row.name
- $('spec').innerHTML='<div><small>Drive</small>Swerve</div><div><small>Shooter</small>'+shooters[index]+'</div>'
+ const shooter=shooterProfile(row.id)
+ $('spec').innerHTML='<div><small>Drive</small>Swerve</div><div><small>Shooter</small>'+shooter.type+'</div><div><small>Burst target</small>≈'+shooter.bps+' BPS</div>'
+ $('spec').lastElementChild.title=shooter.bpsSource
  $('count').textContent=String(index+1).padStart(2,'0')+' / 12'
  ring.center(index)
  rotate=.83;tilt=.33;open=false;deploy=0;clock={};$('extend').textContent='Deploy intake';fit()
@@ -167,10 +169,19 @@ $('extend').onclick=()=>{open=!open;$('extend').textContent=open?'Retract intake
 canvas.onpointerdown=e=>{if(!playing){canvas.setPointerCapture(e.pointerId);pointer=[e.clientX,e.clientY]}}
 canvas.onpointermove=e=>{if(pointer){rotate-=(e.clientX-pointer[0])*.009;tilt=T.MathUtils.clamp(tilt+(e.clientY-pointer[1])*.007,.03,1.43);pointer=[e.clientX,e.clientY];dirty=true}}
 canvas.onlostpointercapture=()=>{pointer=null;resumeAt=performance.now()+2500}
+const intakeButton=document.querySelector('[data-code="ShiftLeft"]')
+let intakeOn=false,wasIntakePad=false
+function setIntake(on){
+ intakeOn=on
+ intakeButton.setAttribute('aria-pressed',String(on))
+ intakeButton.textContent=on?'Stow':'Intake'
+}
+setIntake(false)
+function toggleIntake(){if(playing&&!finished&&!panel.open)setIntake(!intakeOn)}
 function clear(){keys.clear();stick=[0,0];$('stick').firstChild.style.transform=''}
 function restart(){
  state.physics?.free();state.hopper?.free()
- finished=false;note('');state=reset()
+ finished=false;setIntake(false);note('');state=reset()
  if(alliance<0){state.z*=-1;state.yaw=Math.PI}
  if(playing&&physicsMode!=='classic'){
   const id=rows[index].id
@@ -198,7 +209,7 @@ $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exi
 function modal(settings){
  clear()
  $('content').innerHTML=settings?'<h2>Settings</h2><label>Match style<select id="presentation"><option value="clean">Clean</option><option value="event">Event</option></select></label><label>Practice clock<select id="duration"><option value="free">Free practice</option><option value="timed">2:40 countdown</option></select></label><label>Alliance<select id="side"><option value="1">Blue</option><option value="-1">Red</option></select></label><label>Simulation physics<select id="physics"><option value="gameplay">Gameplay</option><option value="detailed">Detailed contacts</option><option value="classic">Classic (lighter)</option></select></label><small id="restartNotice">Changing physics, clock or alliance restarts practice.</small><label>Camera<select id="view"><option>Chase</option><option>Driver</option><option>Overhead</option><option>Broadcast</option><option>Close chase</option></select></label><label>Rotate garage robots<input id="spin" type="checkbox"></label><label>Graphics<select id="quality"><option value=".6">Low</option><option value=".8">Balanced</option><option value="1">High</option></select></label><label>Top speed<input type="range" min="2" max="6" step=".1" id="speed"><output id="units"></output></label><label>Automatic human player tosses<input id="feeder" type="checkbox"></label><label>Auto aim at alliance hub<input id="assist" type="checkbox"></label>':
- '<h2>Driver controls</h2><p>Collect yellow fuel with the front intake and shoot into your alliance hub. Each hub counts its own fuel. Options lets you switch sides, choose a camera or start a timed run. REC saves field video without the controls.</p><p><b>WASD / left stick</b> · Drive<br><b>Q and E / right stick</b> · Rotate<br><b>Shift / left trigger</b> · Hold to intake<br><b>Space / right trigger</b> · Hold to shoot<br><b>C / Y</b> · Cycle camera<br><b>R</b> · Reset run &nbsp; <b>Esc</b> · Pause</p><p>Chase and Close chase use robot-relative steering. Other cameras use screen-relative steering. Auto aim controls shot direction. Without it, face your alliance hub before firing.</p><p>The human player aims at your alliance hub automatically until the rack empties. You can disable this in Options. On touchscreens, use the left pad to drive and hold the buttons to turn, collect or shoot.</p>'
+ '<h2>Driver controls</h2><p>Collect yellow fuel with the front intake and shoot into your alliance hub. Each hub counts its own fuel. Options lets you switch sides, choose a camera or start a timed run. REC saves field video without the controls.</p><p><b>WASD / left stick</b> · Drive<br><b>Q and E / right stick</b> · Rotate<br><b>Shift / left trigger</b> · Toggle intake<br><b>Space / right trigger</b> · Hold to shoot<br><b>C / Y</b> · Cycle camera<br><b>R</b> · Reset run &nbsp; <b>Esc</b> · Pause</p><p>Chase and Close chase use robot-relative steering. Other cameras use screen-relative steering. Auto aim controls shot direction. Without it, face your alliance hub before firing.</p><p>The human player aims at your alliance hub automatically until the rack empties. You can disable this in Options. On touchscreens, use the left pad to drive and tap Intake to deploy or stow it, and hold the other buttons to turn or shoot.</p>'
  if(settings){
   $('presentation').value=clean?'clean':'event'
   $('presentation').onchange=e=>{
@@ -245,6 +256,7 @@ window.onkeydown=e=>{
  if(e.code==='Escape'&&playing){modal(false);return}
  if(!playing){if(e.code==='ArrowLeft')select(index-1);if(e.code==='ArrowRight')select(index+1);return}
  if(['Space','ShiftLeft','ShiftRight','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()
+ if(e.code==='ShiftLeft'||e.code==='ShiftRight'){if(!e.repeat)toggleIntake();return}
  if(!e.repeat&&e.code==='KeyC')$('cam').click()
  if(!e.repeat&&e.code==='KeyR')restart()
  keys.add(e.code)
@@ -252,7 +264,9 @@ window.onkeydown=e=>{
 window.onkeyup=e=>keys.delete(e.code)
 if(!document.fullscreenEnabled)$('full').hidden=true
 window.onblur=()=>{clear();if(playing&&!panel.open)modal(false)}
+intakeButton.onclick=toggleIntake
 for(const b of document.querySelectorAll('[data-code]')){
+ if(b===intakeButton)continue
  b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.code)}
  b.onlostpointercapture=()=>keys.delete(b.dataset.code)
 }
@@ -268,8 +282,10 @@ const key=(...codes)=>Number(codes.some(c=>keys.has(c)))
 function inputs(){
  let g;try{g=Array.from(navigator.getGamepads?.()||[]).find(Boolean)}catch{}
  const axis=i=>Math.abs(g?.axes[i])>.13?g.axes[i]:0,pressed=i=>g?.buttons[i]?.pressed
+ const intakePad=Boolean(pressed(6))
+ if(intakePad&&!wasIntakePad)toggleIntake();wasIntakePad=intakePad
  if(pressed(3)&&!wasPad)$('cam').click();wasPad=pressed(3)
- return {forward:key('KeyW','ArrowUp')-key('KeyS','ArrowDown')-axis(1)-stick[1],right:key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+axis(0)+stick[0],turn:T.MathUtils.clamp(key('KeyE')-key('KeyQ')+axis(2),-1,1),intake:key('ShiftLeft','ShiftRight')||pressed(6),fire:key('Space')||pressed(7),side:bot.row.id==="5000",relative:!lite&&(camera===0||camera===CLOSE_CHASE),speed,reach:bot.deploySeconds,aim:assist}
+ return {forward:key('KeyW','ArrowUp')-key('KeyS','ArrowDown')-axis(1)-stick[1],right:key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+axis(0)+stick[0],turn:T.MathUtils.clamp(key('KeyE')-key('KeyQ')+axis(2),-1,1),intake:intakeOn,fire:key('Space')||pressed(7),side:bot.row.id==="5000",relative:!lite&&(camera===0||camera===CLOSE_CHASE),speed,reach:bot.deploySeconds,aim:assist}
 }
 function practice(dt){
  const s=state,input=inputs()
@@ -311,7 +327,7 @@ function practice(dt){
  }
  if(s.hopper){
   const poses=s.hopper.poses()
-  if(s.power.feed?.b.feedPose)poses.push(s.power.feed.b.feedPose)
+  for(const {b} of s.power.feeds)if(b.feedPose)poses.push(b.feedPose)
   for(const pose of poses){
    const p=fieldPoint(s,pose,y),c=Math.min(.065,pose.foamCompression??0)
    hopperTransform.position.set(p.x,p.y,p.z)
@@ -350,11 +366,13 @@ function practice(dt){
  cam.lookAt(target);world.userData.follow(cam.position,bot.wrapper.position,camera===3)
  }
  scores.update(s,timed)
- $('readout').textContent=(lite?'2D':viewNames[camera])+'  ·  '+(alliance>0?'Blue':'Red')+' '+bot.row.id+'  ·  '+Math.hypot(s.vx,s.vz).toFixed(1)+' m/s   ·   '+(input.fire?'Shooting':input.intake?'Intake':assist?'Auto aim':'Manual aim')
+ const recent=s.power?.shotTimes.filter(t=>s.time-t<=1.25)??[]
+ const pace=recent.length>=3?'  ·  '+((recent.length-1)/(recent.at(-1)-recent[0])).toFixed(1)+' BPS':''
+ $('readout').textContent=(lite?'2D':viewNames[camera])+'  ·  '+(alliance>0?'Blue':'Red')+' '+bot.row.id+'  ·  '+Math.hypot(s.vx,s.vz).toFixed(1)+' m/s   ·   '+(input.fire?'Shooting':input.intake?'Intake':assist?'Auto aim':'Manual aim')+pace
 }
 if(params.has('verify'))window.rebuiltTest={
  snapshot:()=>({team:bot?.row.id,playing,profile:physicsMode,ready:!$('start').disabled,time:state.time,loaded:state.loaded,score:state.score,
-   active:Boolean(state.physics),poses:state.hopper?.poses().length??0}),
+   active:Boolean(state.physics),intakeOn,deploy:state.deploy,poses:state.hopper?.poses().length??0}),
  tick:(input,n)=>{for(let i=0;i<n;i++)step(state,{forward:0,right:0,turn:0,speed,reach:1,aim:true,alliance,side:bot.row.id==='5000',...input},1/120);return window.rebuiltTest.snapshot()}
 }
 function tick(now){

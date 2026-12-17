@@ -10,7 +10,7 @@ const profiles={
     '4915': ['Single turret',   6, .78, -.135,.579,.041, [0]],
     '5000': ['Single turret',   6, .79,  .064,.577,-.008,   [0]],
     '6328': ['Wide drum',      24, .47, -.235,.572,.00078,   [-.1794,0,.1794]],
-    '6800': ['Wide roller (preview)', 12, .56, -.342,.595,0, [-.225,-.075,.075,.225]],
+    '6800': ['Wide roller',           14, .56, -.342,.595,0, [-.225,-.075,.075,.225]],
     '7769': ['Wide dumper',    20, .43, -.194,.553,0,       [-.1155,.1155]],
     '9072': ['Twin turrets',   10, .78, -.211,.48, 0,   [-.19,.19]],
 };
@@ -41,14 +41,14 @@ const references={
     '1114': ['Tuning estimate','https://www.youtube.com/watch?v=rNwCYy1jqj4'],
     '1425': ['Tuning estimate','https://www.youtube.com/watch?v=K3Ftdmvmw1E'],
     '1678': ['Tuning estimate','https://www.youtube.com/watch?v=QzzE6LV6Vsk'],
-    '1690': ['Counted from one reveal cycle','https://www.chiefdelphi.com/t/orbit-1690-2026-robot-reveal-kepler/515277/19'],
+    '1690': ['Community reveal count, not independently verified','https://www.chiefdelphi.com/t/orbit-1690-2026-robot-reveal-kepler/515277/19'],
     '1706': ['Tuning estimate','https://www.youtube.com/watch?v=O2KMy1tlU9M'],
     '4915': ['Tuning estimate','https://www.youtube.com/watch?v=c2czZJM7ifA'],
-    '5000': ['Team measured 4–8','https://www.chiefdelphi.com/t/frc-5000-hammerheads-2026-build-thread-open-alliance/507502?page=15'],
-    '6328': ['Team technical binder','https://drive.google.com/file/d/1jdVGivUltPaQ3_wGDXRlkQZBLpTBDL2V/view?usp=sharing'],
-    '6800': ['Provisional sim tuning; not a team measurement','https://www.chiefdelphi.com/t/frc-6800-valor-2026-robot-cad-release/520715'],
-    '7769': ['Tuning estimate','https://www.youtube.com/watch?v=2F4Y1YDxtiQ'],
-    '9072': ['Team reported','https://www.chiefdelphi.com/t/team-9072-tigerbots-2026-cad-and-code-release/521421'],
+    '5000': ['6 BPS tuning within the team’s early 4–8 BPS tests','https://www.chiefdelphi.com/t/frc-5000-hammerheads-2026-build-thread-open-alliance/507502/296'],
+    '6328': ['Full-width tuning estimate; earlier double-wide rate not comparable','https://www.chiefdelphi.com/t/frc-6328-mechanical-advantage-2026-build-thread/509595/926'],
+    '6800': ['14 BPS indexer design target, not a measured match rate','https://www.chiefdelphi.com/uploads/short-url/aiIYU0Pv6kleLK5yW5mDDAaE2n9.pdf#page=13'],
+    '7769': ['Tuning estimate','https://www.chiefdelphi.com/t/frc-7769-cad-tech-slides-chunk/521008'],
+    '9072': ['Team-reported 10 BPS combined across both turrets','https://www.chiefdelphi.com/t/team-9072-tigerbots-2026-cad-and-code-release/521421'],
 };
 export function shooterProfile(id){
     const [type,bps,flight,x,y,z,lanes]=profiles[id];
