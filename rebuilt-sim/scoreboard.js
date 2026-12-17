@@ -56,7 +56,7 @@ export function scoreboard(canvas){
   }
   set('score',s.score);set('redScore',s.redScore)
   set('blueGoal',s.score+' / 360');set('redGoal',s.redScore+' / 360')
-  set('load',s.loaded+'/12')
+  set('load',s.hopper?String(s.loaded):s.loaded+'/12')
  }
  return {update,finish,roster}
 }

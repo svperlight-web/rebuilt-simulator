@@ -1,12 +1,16 @@
-import {scoreboard} from './scoreboard.js'
+import {scoreboard} from './scoreboard.js?v=physics1'
 import {carousel} from './carousel.js'
-import {overhead} from './lite.js'
+import {overhead} from './lite.js?v=physics1'
 import * as T from './three.module.js'
 import {RoomEnvironment} from './RoomEnvironment.js'
 import {loadRobot,disposeRobot} from './robot.js'
 import {arena} from './arena.js'
 import {drawBay} from './bay.js'
-import {height,step,reset,hub,radius} from './drive.js'
+import {height,step,reset,hub,radius} from './drive.js?v=physics1'
+import R from './rapier.js'
+import {createFieldPhysics} from './field-physics.js'
+import {createDetailedHopper,intakePath} from './detailed-hopper.js'
+import {createPhysicsControls,fieldPoint} from './physics-controls.js'
 import {createHopperFabric,stepHopperFabric} from './hopper-net.js?v=4'
 import {hopperNetRails,hopperNetPose} from './rails.js'
 const $=id=>document.getElementById(id),note=t=>$('note').textContent=t
@@ -22,6 +26,10 @@ if(!params.has('lite')){
  try{renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true})}catch{}
 }
 const lite=!renderer
+const physicsModes=['gameplay','detailed','classic']
+let physicsMode='gameplay'
+try{const saved=localStorage.getItem('rebuilt.physics');if(physicsModes.includes(saved))physicsMode=saved}catch{}
+if(physicsModes.includes(params.get('physics')))physicsMode=params.get('physics')
 if(lite){
  const replacement=canvas.cloneNode()
  canvas.replaceWith(replacement);canvas=replacement
@@ -49,6 +57,7 @@ shadows.frustumCulled=false;world.add(shadows)
 let index=9,bot,serial=0,playing=false,rotate=.83,tilt=.33,deploy=0,open=false,dirty=true,renderScale=matchMedia("(any-pointer:coarse)").matches?.8:1
 let state=reset(),camera=0,speed=4.6,assist=true,fabric,clock={},stick=[0,0],pointer=null,last=0,acc=0,wasPad=false
 const keys=new Set(),panel=$('panel'),target=new T.Vector3(),matrix=new T.Matrix4()
+const hopperTransform=new T.Object3D()
 // Compact display stacks, in chassis coordinates. No rigid-body packing.
 const stacks=[[.05,.32],[.046,.39],[.07,.23],[.04,.30],[.12,.29],[.14,.28],[.09,.24],[0,.23],[.06,.23],[.13,.32],[.07,.28],[.18,.25]]
 const viewNames=['Chase','Driver','Overhead','Broadcast']
@@ -158,8 +167,17 @@ canvas.onpointermove=e=>{if(pointer){rotate-=(e.clientX-pointer[0])*.009;tilt=T.
 canvas.onlostpointercapture=()=>{pointer=null;resumeAt=performance.now()+2500}
 function clear(){keys.clear();stick=[0,0];$('stick').firstChild.style.transform=''}
 function restart(){
+ state.physics?.free();state.hopper?.free()
  finished=false;note('');state=reset()
  if(alliance<0){state.z*=-1;state.yaw=Math.PI}
+ if(playing&&physicsMode!=='classic'){
+  const id=rows[index].id
+  state.physics=createFieldPhysics()
+  state.hopper=createDetailedHopper(R,id,{foam:physicsMode==='detailed',solverIterations:physicsMode==='detailed'?12:8})
+  state.hopper.intakePath=intakePath(id)
+  state.power=createPhysicsControls(id,physicsMode)
+  state.hopper.step(state,0)
+ }
  scores.roster(rows[index].id,alliance,timed)
  scores.update(state,timed)
  clock={};fabric=createHopperFabric(rows[index].id);acc=0;clear()}
@@ -177,7 +195,7 @@ $('cam').onclick=()=>{if(lite)return;camera=(camera+1)%viewNames.length;cameraLa
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{note('Fullscreen unavailable');setTimeout(()=>note(''),2200)}}
 function modal(settings){
  clear()
- $('content').innerHTML=settings?'<h2>Settings</h2><label>Match style<select id="presentation"><option value="clean">Clean</option><option value="event">Event</option></select></label><label>Practice clock<select id="duration"><option value="free">Free practice</option><option value="timed">2:40 countdown</option></select></label><label>Alliance<select id="side"><option value="1">Blue</option><option value="-1">Red</option></select></label><small id="restartNotice">Changing clock or alliance restarts practice.</small><label>Camera<select id="view"><option>Chase</option><option>Driver</option><option>Overhead</option><option>Broadcast</option></select></label><label>Rotate garage robots<input id="spin" type="checkbox"></label><label>Graphics<select id="quality"><option value=".6">Low</option><option value=".8">Balanced</option><option value="1">High</option></select></label><label>Top speed<input type="range" min="2" max="6" step=".1" id="speed"><output id="units"></output></label><label>Automatic human player tosses<input id="feeder" type="checkbox"></label><label>Auto aim at alliance hub<input id="assist" type="checkbox"></label>':
+ $('content').innerHTML=settings?'<h2>Settings</h2><label>Match style<select id="presentation"><option value="clean">Clean</option><option value="event">Event</option></select></label><label>Practice clock<select id="duration"><option value="free">Free practice</option><option value="timed">2:40 countdown</option></select></label><label>Alliance<select id="side"><option value="1">Blue</option><option value="-1">Red</option></select></label><label>Simulation physics<select id="physics"><option value="gameplay">Gameplay</option><option value="detailed">Detailed contacts</option><option value="classic">Classic (lighter)</option></select></label><small id="restartNotice">Changing physics, clock or alliance restarts practice.</small><label>Camera<select id="view"><option>Chase</option><option>Driver</option><option>Overhead</option><option>Broadcast</option></select></label><label>Rotate garage robots<input id="spin" type="checkbox"></label><label>Graphics<select id="quality"><option value=".6">Low</option><option value=".8">Balanced</option><option value="1">High</option></select></label><label>Top speed<input type="range" min="2" max="6" step=".1" id="speed"><output id="units"></output></label><label>Automatic human player tosses<input id="feeder" type="checkbox"></label><label>Auto aim at alliance hub<input id="assist" type="checkbox"></label>':
  '<h2>Driver controls</h2><p>Collect yellow fuel with the front intake and shoot into your alliance hub. Each hub counts its own fuel. Options lets you switch sides, choose a camera or start a timed run. REC saves field video without the controls.</p><p><b>WASD / left stick</b> · Drive<br><b>Q and E / right stick</b> · Rotate<br><b>Shift / left trigger</b> · Hold to intake<br><b>Space / right trigger</b> · Hold to shoot<br><b>C / Y</b> · Cycle camera<br><b>R</b> · Reset run &nbsp; <b>Esc</b> · Pause</p><p>Chase uses robot-relative steering. Other cameras use screen-relative steering. Auto aim controls shot direction. Without it, face your alliance hub before firing.</p><p>The human player aims at your alliance hub automatically until the rack empties. You can disable this in Options. On touchscreens, use the left pad to drive and hold the buttons to turn, collect or shoot.</p>'
  if(settings){
   $('presentation').value=clean?'clean':'event'
@@ -187,6 +205,16 @@ function modal(settings){
    fit()
   }
   $('restartNotice').hidden=!playing
+  $('physics').value=physicsMode
+  $('physics').onchange=e=>{
+   physicsMode=e.target.value
+   try{localStorage.setItem('rebuilt.physics',physicsMode)}catch{}
+   if(params.has('physics')){
+    const url=new URL(location.href);url.searchParams.set('physics',physicsMode)
+    if(url.protocol==='http:'||url.protocol==='https:')history.replaceState(null,'',url)
+   }
+   restart()
+  }
   $('duration').value=timed?'timed':'free'
   $('duration').onchange=e=>{timed=e.target.value==='timed';restart()}
   $('side').value=String(alliance)
@@ -196,7 +224,7 @@ function modal(settings){
   $('view').onchange=e=>{camera=e.target.selectedIndex;cameraLabel();fit()}
   const toggle=document.createElement('button')
   toggle.textContent=lite?'Try 3D mode':'Use lightweight 2D mode'
-  toggle.onclick=()=>location.search=lite?'':'?lite'
+  toggle.onclick=()=>{const url=new URL(location.href);if(lite)url.searchParams.delete('lite');else url.searchParams.set('lite','');location.href=url.href}
   $('content').append(toggle)
   if(lite)$('quality').parentNode.style.display='none'
   $('quality').value=renderScale===1?'1':String(renderScale).slice(1)
@@ -266,12 +294,12 @@ function practice(dt){
  bot.wrapper.position.set(s.x,y,s.z);bot.wrapper.rotation.y=Math.PI/2-s.yaw
  for(const t of bot.tracks)if(t.mode==='spin'){
   const n=t.node.name
-  clock[n]=(clock[n]||0)+dt*(/intake/i.test(n)?input.intake?26:0:30*s.spin)
+  clock[n]=(clock[n]||0)+dt*(/intake|kicker/i.test(n)?26*(s.power?.speeds.intake??Number(input.intake)):30*s.spin)
  }
  let aim=assist?Math.atan2(-s.x, s.z-alliance*hub)-s.yaw:0
  const id=rows[index].id
- if(hopperNetRails[id])stepHopperFabric(fabric,hopperNetPose(id,s.deploy),s.loaded>=7?[{x:.31,z:0,pressure:(s.loaded-6)*.08}]:[],dt)
- bot.apply({deploy:s.deploy,secondaryDeploy:s.deploy,hopper:s.deploy,spin:s.spin,aim:-aim,clock,netFabric:fabric})
+ if(!s.hopper&&hopperNetRails[id])stepHopperFabric(fabric,hopperNetPose(id,s.deploy),s.loaded>=7?[{x:.31,z:0,pressure:(s.loaded-6)*.08}]:[],dt)
+ bot.apply({deploy:s.deploy,secondaryDeploy:s.deploy,hopper:s.deploy,spin:s.spin,aim:-aim,clock,netFabric:s.hopper?.fabric??fabric})
  let j=0,k=1
  shadows.setMatrixAt(0,matrix.makeScale(1.6,1,1.6).setPosition(s.x,y+.012,s.z))
  for(const b of s.balls){
@@ -279,11 +307,22 @@ function practice(dt){
   fuel.setMatrixAt(j++,matrix.makeTranslation(b.x,b.y,b.z))
   if(!b.racked&&!b.transit)shadows.setMatrixAt(k++,matrix.makeScale(.2,1,.2).setPosition(b.x,height(b.x,b.z)+.012,b.z))
  }
+ if(s.hopper){
+  const poses=s.hopper.poses()
+  if(s.power.feed?.b.feedPose)poses.push(s.power.feed.b.feedPose)
+  for(const pose of poses){
+   const p=fieldPoint(s,pose,y),c=Math.min(.065,pose.foamCompression??0)
+   hopperTransform.position.set(p.x,p.y,p.z)
+   hopperTransform.scale.set(1+c*.35,1-c,1+c*.35)
+   hopperTransform.updateMatrix();fuel.setMatrixAt(j++,hopperTransform.matrix)
+  }
+ }else{
  const [center,floor]=stacks[index]
  for(let i=0;i<s.loaded;i++){
   const forward=center+(.5-Math.floor(i/4)%2)*.1524+s.deploy*.082
   const sideways=(i%4-1.5)*.1524
   fuel.setMatrixAt(j++,matrix.makeTranslation(s.x+forward*sin+sideways*cos,y+floor+Math.floor(i/8)*.1524,s.z-forward*cos+sideways*sin))
+ }
  }
  fuel.count=j;shadows.count=k;fuel.instanceMatrix.needsUpdate=shadows.instanceMatrix.needsUpdate=true
  const zoom=Math.max(1,1/cam.aspect)
@@ -304,9 +343,14 @@ function practice(dt){
  scores.update(s,timed)
  $('readout').textContent=(lite?'2D':viewNames[camera])+'  ·  '+(alliance>0?'Blue':'Red')+' '+bot.row.id+'  ·  '+Math.hypot(s.vx,s.vz).toFixed(1)+' m/s   ·   '+(input.fire?'Shooting':input.intake?'Intake':assist?'Auto aim':'Manual aim')
 }
+if(params.has('verify'))window.rebuiltTest={
+ snapshot:()=>({team:bot?.row.id,playing,profile:physicsMode,ready:!$('start').disabled,time:state.time,loaded:state.loaded,score:state.score,
+   active:Boolean(state.physics),poses:state.hopper?.poses().length??0}),
+ tick:(input,n)=>{for(let i=0;i<n;i++)step(state,{forward:0,right:0,turn:0,speed,reach:1,aim:true,alliance,side:bot.row.id==='5000',...input},1/120);return window.rebuiltTest.snapshot()}
+}
 function tick(now){
  requestAnimationFrame(tick)
- const dt=Math.min(.25,(now-last)*.001);last=now
+ const dt=Math.min(.065,(now-last)*.001);last=now
  if(!bot||panel.open)return
  if(playing)practice(dt)
  else if(lite){

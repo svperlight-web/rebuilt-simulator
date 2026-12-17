@@ -22,12 +22,29 @@ Inspect the intake, then start practice. Hold Shift to deploy the intake and mov
 
 Touch devices have a drive pad and separate action buttons. Chase uses robot-relative controls. Broadcast, overhead and driver views use screen-relative controls. Desktop starts in Broadcast and phones start in Chase when 3D is available. Desktop gamepad detection may require a button press with the page focused.
 
+## Simulation physics
+
+Open **Settings → Simulation physics**. **Gameplay** is the default:
+Rapier field-ball collisions, CAD-based hopper space, physical pickup contact,
+load-sensitive motor torque and launch from the modeled feeder and outlet.
+**Detailed contacts** adds compliant foam, more hopper solver iterations and
+flywheel-load variation. **Classic (lighter)** keeps the original lightweight
+practice physics. Switching profiles restarts the current practice run.
+The 3D card carousel, cameras, controls and field are the same in all profiles.
+
+The new profiles are browser-native adaptations of Fuel Lab’s CadCove-inspired
+physics. The field uses simplified collision shapes derived from its dimensions,
+the drivetrain response is an approximation, and the internal feeder traversal
+is guided; this is not a full CAD contact model or a hardware-validated simulator.
+Hopper capacity in the new profiles follows the modeled space rather than a
+fixed 12-ball cap. Fuel remains 150 mm in nominal diameter.
+
 ## Scope
 
 New garage, arena geometry, controls and fixed-step driving, pickup and shooting code. The project uses the supplied robot GLBs, the previously reviewed assembly loader, the supplied fabric mesh and net calculations. Team 4915 has an estimated hopper extension. Team 1425 and 4915 linkage endpoints are approximate. Clean is the default match style. Options → Match style → Event restores the grandstands, full score overlay and extra camera feeds. The browser remembers the selected style where storage is available. Broadcast shows the blue alliance on the left. The two extra end views use staggered updates on larger non-touch displays with Balanced or High graphics. The scoreboard shows your team, empty stations, fuel progress toward the 360 practice target and optional interval timing. The intervals are visual guides only. FE-2026.glb contains the optimized fixed assembly. See LICENSE-field-source.txt for provenance. No remote resources are needed by the packaged build.
 
-The competition arena combines the FE-2026 CAD with custom carpet, nets, stands and lighting. The CAD supplies 360 neutral-zone balls, 24 per depot and 24 per outpost. The human player automatically aims at the alliance hub with variable accuracy after three seconds and then every 2.6–4.4 seconds. Options can disable automatic throws. Each throw draws one ball from the rack. Reset restores the supply. Solo practice adds eight preloads for the single active robot. The collision model approximates the CAD with simple shapes. The camera fades obstructing hardware. The fiducials are decorative and the nets are visual only. Robot movement uses a shared acceleration-limited holonomic model and a conservative collision footprint. It does not model individual module motors or wheel friction. The 12-ball limit, display stacks and shared assisted shot trajectory are practice conventions. The 120 Hz simulation applies gravity, damped rebounds, rolling resistance, ramp normals, bumper impacts and equal-mass ball contacts. A ball scores at the funnel throat. The same ball continues down an approximate internal ramp and through one of four CAD-aligned counter lanes. Lane guidance approximates the rollers and dividers. Balls inside the hub do not collide with each other. Contact coefficients are estimates. Spin, aerodynamic drag and detailed rim collisions are omitted. No official match rules, multiplayer, autonomous mode, climbing or hardware validation are included.
+The competition arena combines the FE-2026 CAD with custom carpet, nets, stands and lighting. The CAD supplies 360 neutral-zone balls, 24 per depot and 24 per outpost. The human player automatically aims at the alliance hub with variable accuracy after three seconds and then every 2.6–4.4 seconds. Options can disable automatic throws. Each throw draws one ball from the rack. Reset restores the supply. Solo practice adds eight preloads for the single active robot. The collision model approximates the CAD with simple shapes. The camera fades obstructing hardware. The fiducials are decorative and the nets are visual only. Robot movement uses a shared acceleration-limited holonomic model and a conservative collision footprint. It does not model individual module motors or wheel friction. Classic’s 12-ball limit, display stacks and assisted shot trajectory are practice conventions. The new modes use Rapier in the field and local hopper worlds at 120 Hz. A ball scores at the funnel throat. The same ball continues down an approximate internal ramp and through one of four CAD-aligned counter lanes. Lane guidance approximates the rollers and dividers. Balls inside the hub do not collide with each other. Contact coefficients are estimates. Spin, aerodynamic drag and detailed rim collisions are omitted. No official match rules, multiplayer, autonomous mode, climbing or hardware validation are included.
 
 ## Tests
 
-Node 24 can run `node verify.mjs` for assembly tests and `node test-drive.mjs` for pickup, scoring and driving checks. The viewer uses Three.js, Meshoptimizer and a DejaVu Sans subset. See included license files. The supplied robot assets retain their original ownership.
+Node 24 can run `node verify.mjs` for assembly tests and `node test-drive.mjs` for baseline pickup, scoring and driving checks. Run `node test-field-physics.mjs`, `node test-detailed-hopper.mjs` and `node test-physics-port.mjs` for the new engine and fleet checks. The viewer uses Three.js, Meshoptimizer and a DejaVu Sans subset. See included license files. The supplied robot assets retain their original ownership.

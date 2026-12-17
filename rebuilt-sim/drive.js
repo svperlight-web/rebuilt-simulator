@@ -1,3 +1,4 @@
+import {motorDrive,mechanismStep,contactCapture,feedShot} from './physics-controls.js'
 export const width=4.1,length=8.25,hub=3.645,goal=1.83,radius=.075
 const clamp=(a,l,h)=>Math.min(h,Math.max(l,a))
 export function reset(){
@@ -51,20 +52,25 @@ function block(o,r){
 export function step(s,input,dt){
  const {forward,right,turn,intake,fire,speed,relative,reach,aim}=input
  const a=relative?s.yaw:0,scale=speed/Math.max(1,Math.hypot(forward,right))
- let dx=(forward*Math.sin(a)+right*Math.cos(a))*scale-s.vx
- let dz=(-forward*Math.cos(a)+right*Math.sin(a))*scale-s.vz
- const f=Math.min(1,dt*11/Math.max(.001,Math.hypot(dx,dz)))
- s.vx+=dx*f;s.vz+=dz*f
- s.w+=clamp(turn*4.3-s.w,-21*dt,21*dt)
+ const goalX=(forward*Math.sin(a)+right*Math.cos(a))*scale
+ const goalZ=(-forward*Math.cos(a)+right*Math.sin(a))*scale
+ const physical=Boolean(s.physics)
+ if(physical)motorDrive(s,input,dt,goalX,goalZ)
+ else{
+  const dx=goalX-s.vx,dz=goalZ-s.vz,f=Math.min(1,dt*11/Math.max(.001,Math.hypot(dx,dz)))
+  s.vx+=dx*f;s.vz+=dz*f
+  s.w+=clamp(turn*4.3-s.w,-21*dt,21*dt)
+ }
  s.yaw+=s.w*dt
  const oldX=s.x,oldZ=s.z
  s.x+=s.vx*dt;s.z+=s.vz*dt;block(s,.51)
  s.vx=(s.x-oldX)/dt;s.vz=(s.z-oldZ)/dt
  s.time+=dt;s.wait-=dt
  s.deploy=clamp(s.deploy+(intake?1:-1)*dt/reach,0,1)
- s.spin=clamp(s.spin+(fire?1:-1)*dt*2,0,1)
+ if(physical){mechanismStep(s,input,dt);feedShot(s,input,dt,height(s.x,s.z),goal,hub)}
+ else s.spin=clamp(s.spin+(fire?1:-1)*dt*2,0,1)
  const fx=Math.sin(s.yaw),fz=-Math.cos(s.yaw)
- if(fire&&s.loaded&&s.wait<=0&&s.spin>.65){
+ if(!physical&&fire&&s.loaded&&s.wait<=0&&s.spin>.65){
   const x=-s.x,z=(input.alliance??1)*hub-s.z,d=Math.hypot(x,z),t=.72+d*.045
   const b=s.balls.find(b=>b.held)
   Object.assign(b,{held:false,shot:true,x:s.x,z:s.z,y:.61+height(s.x,s.z),vx:(aim?x:d*fx)/t,vz:(aim?z:d*fz)/t})
@@ -76,15 +82,16 @@ export function step(s,input,dt){
   toss(s,side)
  }
  const floor=height(s.x,s.z)
+ if(physical)s.physics.step(s,dt)
  for(const b of s.balls){
   if(b.held||b.racked)continue
   if(b.transit){
    throughHub(s,b,dt)
    continue
   }
-  if(b.vx||b.vy||b.vz||b.y>radius){
-   const before=b.y
-   b.x+=b.vx*dt;b.z+=b.vz*dt;b.y+=(b.vy-4.905*dt)*dt;b.vy-=9.81*dt
+  if(physical||b.vx||b.vy||b.vz||b.y>radius){
+   const before=physical?b.physicsFromY:b.y
+   if(!physical){b.x+=b.vx*dt;b.z+=b.vz*dt;b.y+=(b.vy-4.905*dt)*dt;b.vy-=9.81*dt}
    if(before>goal&&b.y<=goal){
     const dz=Math.abs(b.z)-hub
     const extent=Math.max(Math.abs(b.x),.5*Math.abs(b.x)+.8660254*Math.abs(dz))
@@ -100,11 +107,16 @@ export function step(s,input,dt){
      continue
     }
    }
-   surface(b,dt)
+   if(!physical)surface(b,dt)
+   else if(b.y<height(b.x,b.z)+radius+.016&&Math.abs(b.vy)<.4)b.shot=false
   }
   if(b.y>floor+.51)continue
   const x=b.x-s.x,z=b.z-s.z,d2=x*x+z*z
   if(d2>.89*.89)continue
+  if(physical){
+   if(!b.shot)contactCapture(s,b,input,dt,{x:x*fx+z*fz,y:b.y-floor,z:x*(-fz)+z*fx},floor)
+   continue
+  }
   if(b.y<floor+.24&&intake&&s.deploy>.58&&s.loaded<12&&(input.side?Math.abs(x*fz-z*fx)>.15&&Math.abs(x*fx+z*fz)<.46:x*fx+z*fz>.15&&Math.abs(x*fz-z*fx)<.46)){
    s.loaded++;b.held=true;continue
   }
@@ -116,7 +128,8 @@ export function step(s,input,dt){
    walls(b)
   }
  }
- contacts(s.balls)
+ if(physical)s.hopper.step(s,dt)
+ else contacts(s.balls)
 }
 
 function toss(s,side){
