@@ -1,5 +1,5 @@
-import {motorDrive,mechanismStep,contactCapture,feedShot,fieldPoint} from './physics-controls.js?v=physics7'
-import {updateShooterAim,aimedMuzzle,launchVector,alignedForShot,createShooterAim,clusterSize,shotTexture} from './shooters.js?v=physics7'
+import {motorDrive,mechanismStep,contactCapture,feedShot,fieldPoint} from './physics-controls.js?v=physics8'
+import {updateShooterAim,aimedMuzzle,launchVector,alignedForShot,createShooterAim,clusterSize,shotTexture} from './shooters.js?v=physics8'
 export const width=4.1,length=8.25,hub=3.645,goal=1.83,radius=.075
 const clamp=(a,l,h)=>Math.min(h,Math.max(l,a))
 export function reset(){

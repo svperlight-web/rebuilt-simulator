@@ -70,3 +70,5 @@ Run `node test-hub-alignment.mjs` in this directory to exercise CAD outlet direc
 Wide shooters release irregular groups from different outlets, with mild per-ball changes in arc and direction. Single-outlet robots still fire one ball at a time. Grouped release meters individual pieces against the same estimated burst BPS targets.
 
 Full-width drum, roller, and dumper shooters now load their throat lanes in parallel from the actual hopper pile, including while the intake is stowed. This maintains overlapping volleys under load instead of grouping only the preloaded fuel. Run `node test-full-hopper.mjs` to check steady throughput, grouped releases, and inventory on packed open and closed hoppers.
+
+Gameplay and Detailed contacts now stage fuel inside the feeder, apply roller acceleration along each CAD-derived tunnel, and transfer the same ball to field physics only when its center crosses the moving shooter outlet. The 3D route follows animated hoods and turret pivots. The simplified Classic mode does not model internal transport.

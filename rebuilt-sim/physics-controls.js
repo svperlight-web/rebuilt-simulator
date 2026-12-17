@@ -2,7 +2,8 @@
 // Local robot +X is forward and +Z is right. Field forward at yaw 0 is -Z.
 import {createMechanismPhysics,drivetrainForce} from './mechanism-physics.js'
 import {rollerContact} from './contact-transport.js'
-import {shooterProfile,fuelChannel,aimedMuzzle,launchVector,alignedForShot,clusterSize,shotTexture,isWideShooter} from './shooters.js?v=physics7'
+import {shooterProfile,fuelChannel,aimedMuzzle,launchVector,alignedForShot,clusterSize,shotTexture,isWideShooter} from './shooters.js?v=physics8'
+import {createFeedGuide,feedPoint,advanceFeed} from './shooter-transport.js?v=physics8'
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
 const asPoint=([x,y,z])=>({x,y,z})
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
@@ -14,8 +15,8 @@ export const fieldPoint=(s,p,height)=>({
 export function createPhysicsControls(id='6800',mode='detailed'){
  const motor=createMechanismPhysics(),detailed=mode==='detailed'
  const profile=shooterProfile(id),lanes=profile.muzzles.map(p=>fuelChannel(id,p).map(asPoint))
- const mass=49.4,wide=isWideShooter(profile)
- return {motor,detailed,id,profile,lanes,wide,wheels:[0,0,0,0],lastLoad:0,blocked:0,feeds:[],nextShot:0,packet:0,packetWait:null,shotTimes:[],nextLane:0,feedBlocked:0,jamTime:0,feedTarget:null,shots:0,
+ const mass=49.4,wide=isWideShooter(profile),multi=lanes.length>1
+ return {motor,detailed,id,profile,lanes,wide,multi,wheels:[0,0,0,0],lastLoad:0,blocked:0,feeds:[],nextShot:0,packet:0,packetWait:null,shotTimes:[],nextLane:0,feedBlocked:0,jamTime:0,feedTarget:null,shots:0,
   speeds:{intake:0,feed:0,shoot:0},intakeTargets:new Set(),mass}
 }
 export function motorDrive(s,input,dt,dx,dz){
@@ -77,10 +78,9 @@ export function contactCapture(s,b,input,dt,local,floor){
  b.held=true;b.shot=false;s.loaded++
  return true
 }
-// A roller spanning the hopper draws from the width of its bed. Pick one
-// real fuel piece per available throat instead of serializing all lanes behind
-// a shared entry lock. Keep a guided path through each mechanism.
-function loadWide(s){
+// A wide roller or a pair of turrets can draw separate pieces across the
+// hopper. Seat each piece at its measured position, then use its own route.
+function loadParallel(s){
  const p=s.power,n=p.lanes.length
  const seats=s.hopper.poses().filter(q=>q.ball?.held&&!q.ball.feeding)
  const first=p.nextLane%n
@@ -103,7 +103,7 @@ function loadWide(s){
   if(!seat)continue
   const b=seat.ball,start={x:seat.x,y:seat.y,z:seat.z}
   b.feeding=true;b.feedPose=start
-  p.feeds.push({b,lane:i,points:[start,...lane],i:0,t:0,crowded:false})
+  p.feeds.push(createFeedGuide(b,i,[start,...lane],false))
   p.nextLane=(i+1)%n
  }
 }
@@ -112,12 +112,12 @@ export function feedShot(s,input,dt,floor,goal,hub){
  const p=s.power
  const laneIndex=(p.nextLane%p.lanes.length)
  const lane=p.lanes[laneIndex],from=lane[0]
- // Release timing and transport are independent. Keep at most one piece
- // loading from the hopper at a time, with spaced pieces already in the lanes.
+ // A single feeder admits one piece at a time, with spacing along its track.
+ // Multiple openings can accept pieces independently.
  const entryOpen=!p.feeds.some(g=>g.i===0||
   (g.lane===laneIndex&&distance(g.b.feedPose??g.points[0],from)<.16))
- if(input.fire&&p.wide&&s.spin>.76&&p.speeds.feed>.25)loadWide(s)
- if(!p.wide&&input.fire&&s.loaded>p.feeds.length&&p.feeds.length<Math.min(7,p.lanes.length*2+1)&&
+ if(input.fire&&p.multi&&s.spin>.76&&p.speeds.feed>.25)loadParallel(s)
+ if(!p.multi&&input.fire&&s.loaded>p.feeds.length&&p.feeds.length<Math.min(7,p.lanes.length*2+1)&&
     s.spin>.80&&p.speeds.feed>.25&&entryOpen){
   p.feedTarget=from
   const seats=s.hopper.poses().filter(q=>q.ball?.held&&!q.ball.feeding)
@@ -145,56 +145,50 @@ export function feedShot(s,input,dt,floor,goal,hub){
    const b=seat.ball;b.feeding=true
    const start={x:seat.x,y:seat.y,z:seat.z}
    b.feedPose=start
-   p.feeds.push({b,lane:laneIndex,points:[start,...lane],i:0,t:0,crowded:!clear})
+   p.feeds.push(createFeedGuide(b,laneIndex,[start,...lane],!clear))
    p.nextLane++
   }
  }
- const ready=[]
+ const ready=[],exited=[]
+ const hood=s.hoodSample?.(s.spin)
+ const withHood=(pose,progress)=>{
+  if(!hood||progress<=0)return pose
+  return lerp(pose,hood(pose),Math.min(1,progress))
+ }
+ const transform=(guide,pose,q)=>{
+  const alpha=clamp((q-guide.gate)/(guide.end-guide.gate),0,1)
+  const swivel=aimedMuzzle(s.shooterAim,guide.lane,pose)
+  return withHood(lerp(pose,swivel,alpha),alpha)
+ }
  for(let i=0;i<p.feeds.length;i++){
   const guide=p.feeds[i],{b,points}=guide
-  if(input.fire&&s.spin>.72){
-   const pushing=guide.i===0&&guide.crowded
-   const reaction=b.hopperReaction??0
-   const oldI=guide.i,oldT=guide.t
-   const transitSpeed=Math.max(p.lanes.length>1?10.8:6.9,p.profile.bps/Math.max(1,p.lanes.length)*.38)
-   const widePickup=p.wide&&guide.i===0
-   let budget=dt*(widePickup?Math.max(2.5,7.4/(1+reaction*.022)):pushing?Math.max(.48,2.0/(1+reaction*.045)):transitSpeed)*p.speeds.feed
-   while(guide.i<points.length-1){
-    const a=points[guide.i],c=points[guide.i+1],span=Math.max(distance(a,c),.00001)
-    const left=span*(1-guide.t)
-    if(left>budget){guide.t+=budget/span;break}
-    guide.i++;guide.t=0;budget-=left
-   }
-   let pose=guide.i===points.length-1?points.at(-1):lerp(points[guide.i],points[guide.i+1],guide.t)
-   if(p.feeds.slice(0,i).some(g=>g.lane===guide.lane&&distance(g.rawPose??g.b.feedPose,pose)<.146)){
-    guide.i=oldI;guide.t=oldT
-   }else{
-    guide.rawPose=pose
-    if(guide.i>=points.length-2){
-     const end=aimedMuzzle(s.shooterAim,guide.lane,points.at(-1))
-     b.feedPose=guide.i===points.length-1?end:lerp(points.at(-2),end,guide.t)
-    }else b.feedPose=pose
-   }
+  const pushing=guide.i===0&&guide.crowded
+  const reaction=b.hopperReaction??0
+  const widePickup=p.multi&&guide.i===0
+  const drive=guide.driven||(input.fire&&s.spin>.72)
+  const transport=Math.max(p.lanes.length>1?10.8:6.9,p.profile.bps/Math.max(1,p.lanes.length)*.38)
+  const feeder=widePickup?Math.max(2.5,7.4/(1+reaction*.022)):pushing?Math.max(.48,2.0/(1+reaction*.045)):transport
+  const roll=guide.driven?Math.max(4.8,guide.releaseSpeed)*Math.max(.64,s.spin):feeder*p.speeds.feed
+  const trial=advanceFeed(guide,dt,{drive,rollerSpeed:roll,traction:guide.driven?460:pushing?95:285,reaction})
+  const check=feedPoint(guide,trial.q)
+  if(p.feeds.slice(0,i).some(g=>g.lane===guide.lane&&g.q<g.end&&distance(g.rawPose??g.b.feedPose,check.pose)<.146)){
+   guide.speed=0
+  }else{
+   guide.q=trial.q;guide.speed=trial.speed;guide.i=check.i;guide.rawPose=check.pose
   }
-  if(guide.i!==points.length-1||!input.fire||s.spin<.79||s.time+1e-8<p.nextShot)continue
-  const outlet=aimedMuzzle(s.shooterAim,guide.lane,points.at(-1))
-  const muzzle=fieldPoint(s,outlet,floor)
+  b.feedPose=transform(guide,guide.rawPose??points[0],guide.q)
+  const outlet=transform(guide,points.at(-1),guide.end),muzzle=fieldPoint(s,outlet,floor)
+  if(guide.driven){
+   if(guide.q>=guide.end-1e-7)exited.push({guide,muzzle})
+   continue
+  }
+  if(guide.q<guide.gate-1e-7||!input.fire||s.spin<.79||s.time+1e-8<p.nextShot)continue
   if(!alignedForShot(s,input,guide.lane,hub,muzzle))continue
-  // Don't spawn two touching balls from the same outlet. Independent wide
-  // lanes/turrets may both have a piece ready on this same physics tick.
   if(!ready.some(r=>r.guide.lane===guide.lane||distance(r.muzzle,muzzle)<.1495))
    ready.push({guide,muzzle})
  }
- if(!ready.length)return
- const wanted=Math.min(s.loaded,clusterSize(p.profile,p.packet))
- p.packetWait??=s.time
- // If the next lane is starved, clear this one rather than stalling the feed.
- const wait=p.wide?Math.min(.20,.075+wanted/p.profile.bps):Math.min(.20,Math.max(.085,wanted/p.profile.bps))
- if(ready.length<wanted&&s.time-p.packetWait<wait)return
- const count=Math.min(wanted,ready.length)
- for(const {guide,muzzle} of ready.slice(0,count)){
-  const {b,lane}=guide
-  const q=shotTexture(p.shots,lane,p.profile)
+ for(const {guide,muzzle} of exited){
+  const {b,lane,texture:q}=guide
   const ratio=p.detailed?clamp(1+(s.spin-1)*.40,.989,1.004):1
   Object.assign(b,muzzle,launchVector(s,input,lane,muzzle,p.profile,goal,hub,ratio*q.speed,q.side,q.arc),
    {held:false,feeding:false,feedPose:null,shot:true,hopperReaction:0})
@@ -202,10 +196,29 @@ export function feedShot(s,input,dt,floor,goal,hub){
   p.shots++;p.shotTimes.push(s.time)
  }
  if(p.shotTimes.length>128)p.shotTimes.splice(0,p.shotTimes.length-128)
+ if(!ready.length)return
+ const wanted=Math.min(s.loaded-p.feeds.filter(g=>g.driven).length,clusterSize(p.profile,p.packet))
+ p.packetWait??=s.time
+ // If the next lane is starved, clear this one rather than stalling the feed.
+ const wait=p.wide?Math.min(.20,.075+wanted/p.profile.bps):Math.min(.20,Math.max(.085,wanted/p.profile.bps))
+ if(ready.length<wanted&&s.time-p.packetWait<wait)return
+ const count=Math.min(wanted,ready.length)
+ // The timing gate is upstream of the wheels. Once selected, the ball
+ // still has to cross the throat under roller acceleration before release.
+ const runSpeed=Math.min(...ready.slice(0,count).map(({guide,muzzle})=>{
+  const v=launchVector(s,input,guide.lane,muzzle,p.profile,goal,hub)
+  return Math.hypot(v.vx,v.vy,v.vz)
+ }))
+ for(const {guide} of ready.slice(0,count)){
+  guide.driven=true
+  guide.texture=shotTexture(p.admitted??0,guide.lane,p.profile)
+  p.admitted=(p.admitted??0)+1
+  guide.releaseSpeed=runSpeed*(guide.end-guide.gate)/.17
+ }
  // Meter pieces, not packets, so group size doesn't raise the target BPS.
  const gap=[.86,1.13,.91,1.15,.95][p.packet++%5]
  const nominal=count*gap/p.profile.bps
- p.nextShot=p.wide?Math.max(p.nextShot,s.time-dt+1e-7)+nominal:
+ p.nextShot=p.multi?Math.max(p.nextShot,s.time-dt+1e-7)+nominal:
   Math.max(p.nextShot+nominal,s.time-Math.min(.069,nominal*.75))
  p.packetWait=null
 }

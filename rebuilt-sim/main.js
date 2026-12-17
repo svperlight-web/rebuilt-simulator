@@ -1,17 +1,17 @@
 import {scoreboard} from './scoreboard.js?v=physics1'
 import {carousel} from './carousel.js'
-import {shooterProfile,createShooterAim} from './shooters.js?v=physics7'
-import {overhead} from './lite.js?v=physics7'
+import {shooterProfile,createShooterAim} from './shooters.js?v=physics8'
+import {overhead} from './lite.js?v=physics8'
 import * as T from './three.module.js'
 import {RoomEnvironment} from './RoomEnvironment.js'
 import {loadRobot,disposeRobot} from './robot.js'
 import {arena} from './arena.js'
 import {drawBay} from './bay.js'
-import {height,step,reset,hub,radius} from './drive.js?v=physics7'
+import {height,step,reset,hub,radius} from './drive.js?v=physics8'
 import R from './rapier.js'
 import {createFieldPhysics} from './field-physics.js'
 import {createDetailedHopper,intakePath} from './detailed-hopper.js?v=physics4'
-import {createPhysicsControls,fieldPoint} from './physics-controls.js?v=physics7'
+import {createPhysicsControls,fieldPoint} from './physics-controls.js?v=physics8'
 import {createHopperFabric,stepHopperFabric} from './hopper-net.js?v=4'
 import {hopperNetRails,hopperNetPose} from './rails.js'
 const $=id=>document.getElementById(id),note=t=>$('note').textContent=t
@@ -190,6 +190,17 @@ function restart(){
   state.hopper=createDetailedHopper(R,id,{foam:physicsMode==='detailed',solverIterations:physicsMode==='detailed'?12:8})
   state.hopper.intakePath=intakePath(id)
   state.power=createPhysicsControls(id,physicsMode)
+  if(bot?.hoodOrigin&&bot.hoodRotation){
+   const pivot=bot.hoodOrigin,scratch=new T.Vector3()
+   state.hoodSample=spin=>{
+    const rotation=bot.hoodRotation(spin)
+    if(!rotation)return null
+    return p=>{
+     const v=scratch.set(p.x,p.y,p.z).sub(pivot).applyQuaternion(rotation).add(pivot)
+     return {x:v.x,y:v.y,z:v.z}
+    }
+   }
+  }
   state.hopper.step(state,0)
  }
  scores.roster(rows[index].id,alliance,timed)
@@ -313,7 +324,9 @@ function practice(dt){
  bot.wrapper.position.set(s.x,y,s.z);bot.wrapper.rotation.y=Math.PI/2-s.yaw
  for(const t of bot.tracks)if(t.mode==='spin'){
   const n=t.node.name
-  clock[n]=(clock[n]||0)+dt*(/intake|kicker/i.test(n)?26*(s.power?.speeds.intake??Number(input.intake)):30*s.spin)
+  const motion=/indexer|serializer|feed|roller floor|transfer kicker/i.test(n)?25*(s.power?.speeds.feed??s.spin):
+   /intake|kicker/i.test(n)?26*(s.power?.speeds.intake??Number(input.intake)):30*s.spin
+  clock[n]=(clock[n]||0)+dt*motion
  }
  const aims=s.shooterAim?.angles.map(angle=>-angle)
  const id=rows[index].id
